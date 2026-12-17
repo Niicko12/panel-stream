@@ -188,7 +188,7 @@ async function tiktokChatPoll() {
   try {
     if (!ttWs || ttWs.readyState !== 1) {
       const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const pg = list.find(t => t.type === "page" && /tiktok\.com\/@[^/]+\/live/.test(t.url));
+      const pg = list.find(t => t.type === "page" && /tiktok\.com\/@[^/]+\/live/.test(t.url) && !/[?&]panel=1/.test(t.url));
       if (!pg) return;
       ttWs = new WebSocket(pg.webSocketDebuggerUrl);
       await new Promise((r, j) => { ttWs.onopen = r; ttWs.onerror = j; });
@@ -207,27 +207,13 @@ async function tiktokChatPoll() {
 }
 setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);
 
-// "Así te ve tu público" en TikTok: foto del reproductor real de la ventana de chat (CDP), sin abrir otra página.
+// Llamada CDP a la ventana de chat de TikTok.
 const cdp = (method, params = {}) => new Promise(res => {
   if (!ttWs || ttWs.readyState !== 1) return res(null);
   const id = Math.floor(Math.random() * 1e9);
   const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); res(m.result || null); } };
   ttWs.addEventListener("message", h); ttWs.send(JSON.stringify({ id, method, params })); setTimeout(() => { ttWs && ttWs.removeEventListener("message", h); res(null); }, 4000);
 });
-async function ttFrame() {
-  if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
-  if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
-  // En vivo: solo la imagen del video (sin franjas negras). Sin LIVE: el centro del área del reproductor en 9:16 (sin menú ni chat de la página).
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}let vb=box(v);if(vb&&v.videoWidth&&v.videoHeight){const k=Math.min(vb.w/v.videoWidth,vb.h/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;vb={x:vb.x+(vb.w-w)/2,y:vb.y+(vb.h-h)/2,w,h}}return{sx:scrollX,sy:scrollY,url:location.href,live:!!v&&!v.paused,area:vb||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
-  const info = r?.result?.value;
-  if (!info) return { ok: false, error: "sin imagen" };
-  if (awayFromLive(info.url)) return { ok: false, error: "away" };  // nunca mostrar el directo de otra persona
-  const b = info.area, live = info.live;
-  const scale = Math.min(2, 1400 / b.h, 1400 / b.w);  // nítido en pantallas Retina
-  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
-  if (!shot?.data) return { ok: false, error: "sin imagen" };
-  return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, view: { x: b.x - info.sx, y: b.y - info.sy, w: b.w, h: b.h }, away: awayFromLive(info.url) };
-}
 // Clics, rueda y texto desde el panel hacia la ventana real de TikTok (coordenadas de la página).
 const awayFromLive = url => { const u = readCfg().channels?.tiktok; return !!u && !String(url || "").toLowerCase().includes(`/@${u.toLowerCase()}/live`); };
 async function ttInput(b) {
@@ -249,6 +235,96 @@ async function ttInput(b) {
     const u = readCfg().channels?.tiktok;
     if (u) await cdp("Page.navigate", { url: `https://www.tiktok.com/@${encodeURIComponent(u)}/live` });
   }
+  return { ok: true };
+}
+// ---------- TikTok dentro del panel ----------
+// Una pestaña aparte (ventana minimizada, misma sesión que la ventana de chat) del tamaño exacto del recuadro
+// del panel; su imagen se transmite al panel (~15 cuadros/s) y los clics, la rueda y el teclado regresan a ella.
+const emb = { ws: null, targetId: "", sid: "", frame: "", w: 0, h: 0, url: "", seenAt: 0, awaySince: 0, n: 0 };
+const embCall = (method, params = {}, sid) => new Promise(res => {
+  if (!emb.ws || emb.ws.readyState !== 1) return res(null);
+  const id = ++emb.n; const h = e => { const m = JSON.parse(e.data); if (m.id === id) { emb.ws.removeEventListener("message", h); res(m.result || null); } };
+  emb.ws.addEventListener("message", h); emb.ws.send(JSON.stringify({ id, method, params, sessionId: sid })); setTimeout(() => res(null), 5000);
+});
+async function embClose() {
+  if (emb.ws && emb.targetId) await embCall("Target.closeTarget", { targetId: emb.targetId });
+  try { emb.ws && emb.ws.close(); } catch {}
+  Object.assign(emb, { ws: null, targetId: "", sid: "", frame: "", url: "" });
+}
+async function embOpen(w, h) {
+  const c = readCfg(), user = c.channels?.tiktok;
+  if (!user) return { ok: false, error: "sin usuario" };
+  w = Math.max(320, Math.min(1600, Math.round(w || 900))); h = Math.max(320, Math.min(1400, Math.round(h || 700)));
+  emb.seenAt = Date.now();
+  if (!emb.ws || emb.ws.readyState !== 1) {
+    let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { openTtChat(); return { ok: false, error: "nochat" }; }
+    emb.ws = new WebSocket(v.webSocketDebuggerUrl);
+    await new Promise((r, j) => { emb.ws.onopen = r; emb.ws.onerror = j; }).catch(() => {});
+    if (emb.ws.readyState !== 1) { emb.ws = null; return { ok: false, error: "nochat" }; }
+    emb.ws.onclose = () => { emb.ws = null; emb.targetId = ""; emb.sid = ""; };
+    emb.ws.addEventListener("message", e => {
+      const m = JSON.parse(e.data);
+      if (m.method === "Page.screencastFrame" && m.sessionId === emb.sid) { emb.frame = m.params.data; embCall("Page.screencastFrameAck", { sessionId: m.params.sessionId }, emb.sid); }
+      else if (m.method === "Page.frameNavigated" && m.sessionId === emb.sid && !m.params.frame.parentId) emb.url = m.params.frame.url;
+      else if (m.method === "Target.targetDestroyed" && m.params.targetId === emb.targetId) { emb.targetId = ""; emb.sid = ""; }
+    });
+  }
+  if (!emb.targetId) {
+    // Cierra pestañas del panel que hayan quedado abiertas (por ejemplo, de un reinicio del servidor).
+    try { for (const t of await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json`)).json()) if (t.type === "page" && /[?&]panel=1/.test(t.url)) await embCall("Target.closeTarget", { targetId: t.id }); } catch {}
+    emb.url = `https://www.tiktok.com/@${encodeURIComponent(user)}/live?panel=1`;
+    const t = await embCall("Target.createTarget", { url: emb.url, newWindow: true, background: true, width: w, height: h });
+    if (!t) return { ok: false, error: "no se pudo abrir" };
+    emb.targetId = t.targetId;
+    const win = await embCall("Browser.getWindowForTarget", { targetId: emb.targetId });
+    if (win) await embCall("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "minimized" } });
+    emb.sid = (await embCall("Target.attachToTarget", { targetId: emb.targetId, flatten: true }))?.sessionId || "";
+    await embCall("Page.enable", {}, emb.sid);
+    await embCall("Emulation.setFocusEmulationEnabled", { enabled: true }, emb.sid);
+    await embCall("Emulation.setAutoDarkModeOverride", { enabled: false }, emb.sid);
+    // Solo tu LIVE: sin la barra izquierda (Siguiendo, Descubrir…) ni la lista de directos recomendados.
+    const css = `#tiktok-live-main-container-id > div > div:first-child{display:none!important}[data-e2e="live-second-screen-container"]{display:none!important}`;
+    const inject = `(()=>{const f=()=>{if(document.getElementById("__panelcss"))return;const s=document.createElement("style");s.id="__panelcss";s.textContent=${JSON.stringify(css)};(document.head||document.documentElement).appendChild(s)};f();document.addEventListener("DOMContentLoaded",f)})()`;
+    await embCall("Page.addScriptToEvaluateOnNewDocument", { source: inject }, emb.sid);
+    await embCall("Runtime.evaluate", { expression: inject }, emb.sid);
+    emb.w = 0;
+  }
+  // TikTok necesita ~960 px de ancho: se dibuja más grande y se escala al recuadro (nítido en Retina).
+  const k = Math.max(1, 960 / w), vw = Math.round(w * k), vh = Math.round(h * k);
+  if (emb.w !== vw || emb.h !== vh) {
+    emb.w = vw; emb.h = vh;
+    await embCall("Page.stopScreencast", {}, emb.sid);
+    await embCall("Emulation.setDeviceMetricsOverride", { width: vw, height: vh, deviceScaleFactor: Math.max(1, 2 / k), mobile: false }, emb.sid);
+    await embCall("Page.startScreencast", { format: "jpeg", quality: 72, maxWidth: w * 2, maxHeight: h * 2, everyNthFrame: 1 }, emb.sid);
+  }
+  return { ok: true, vw, vh };
+}
+// Si nadie mira el recuadro en 20 s, se cierra la pestaña (no gasta CPU). Si se va a otro directo, regresa a tu LIVE a los 10 s.
+setInterval(() => {
+  if (emb.targetId && Date.now() - emb.seenAt > 20000) embClose();
+  if (emb.targetId && awayFromLive(emb.url)) {
+    if (!emb.awaySince) emb.awaySince = Date.now();
+    else if (Date.now() - emb.awaySince > 10000) { emb.awaySince = 0; embCall("Page.navigate", { url: `https://www.tiktok.com/@${encodeURIComponent(readCfg().channels?.tiktok || "")}/live?panel=1` }, emb.sid); }
+  } else emb.awaySince = 0;
+}, 2000);
+const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
+async function embInput(b) {
+  if (!emb.sid) return { ok: false };
+  emb.seenAt = Date.now();
+  const x = Number(b.x) || 0, y = Number(b.y) || 0;
+  if (b.kind === "click") {
+    await embCall("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, emb.sid);
+    await embCall("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, emb.sid);
+    await embCall("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, emb.sid);
+  } else if (b.kind === "move") await embCall("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, emb.sid);
+  else if (b.kind === "wheel") await embCall("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: Math.max(-3000, Math.min(3000, Number(b.dy) || 0)) }, emb.sid);
+  else if (b.kind === "text" && typeof b.text === "string") await embCall("Input.insertText", { text: b.text.slice(0, 200) }, emb.sid);
+  else if (b.kind === "key" && KEYS[b.key]) {
+    const k = { key: b.key, code: b.key, windowsVirtualKeyCode: KEYS[b.key], nativeVirtualKeyCode: KEYS[b.key] };
+    await embCall("Input.dispatchKeyEvent", { type: "rawKeyDown", ...k, ...(b.key === "Enter" ? { text: "\r" } : {}) }, emb.sid);
+    if (b.key === "Enter") await embCall("Input.dispatchKeyEvent", { type: "char", ...k, text: "\r" }, emb.sid);
+    await embCall("Input.dispatchKeyEvent", { type: "keyUp", ...k }, emb.sid);
+  } else if (b.kind === "home") await embCall("Page.navigate", { url: `https://www.tiktok.com/@${encodeURIComponent(readCfg().channels?.tiktok || "")}/live?panel=1` }, emb.sid);
   return { ok: true };
 }
 // Si la ventana de chat de TikTok no está abierta, se abre (máx. una vez cada 30 s).
@@ -368,8 +444,10 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
   if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
+  if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(), { ok: true }) : await embOpen(b.w, b.h));
+  if (u.pathname === "/api/tiktok/embed/frame") { emb.seenAt = Date.now(); return send(res, 200, emb.frame ? { ok: true, img: emb.frame, away: awayFromLive(emb.url) } : { ok: false }); }
+  if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(b));
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
-  if (u.pathname === "/api/tiktok/frame") return send(res, 200, await ttFrame());
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());

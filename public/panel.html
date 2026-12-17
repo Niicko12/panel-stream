@@ -130,6 +130,9 @@
   .pub .pe{position:absolute}
   .pub img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
   .pub.tt{aspect-ratio:auto;height:min(85vh,900px)}
+  .pub.emb{height:min(80vh,820px);outline:none}.pub.emb:focus{border-color:#c9dc8a}
+  .pub.emb img{object-fit:fill;cursor:pointer}
+  .tthome{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:2}
   .kchat{height:360px;width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#0b0d08}
   /* ---- diseños ---- */
   main{display:grid;gap:14px;padding:14px 16px 30px;max-width:none}
@@ -146,6 +149,7 @@
   body.lay-h .prevs{grid-template-columns:minmax(120px,30%) 1fr}
   body.lay-h .pbox.v{aspect-ratio:auto;height:min(52vh,520px)}
   body.lay-h .pub.tt{height:min(70vh,700px)}
+  body.lay-h .pub.emb{height:min(78vh,760px)}
   @media (max-width:760px){body.lay-h main,body.lay-v main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}body.lay-v #aChat{position:static;height:auto}body .stats{grid-template-columns:repeat(3,1fr)}}
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
@@ -705,31 +709,58 @@ async function chatPoll(){
 let pubTimer = null;
 function pub(url, msg){
   const f = $("#pubFrame");
-  clearInterval(pubTimer); pubTimer = null; $(".pub").classList.remove("tt"); $("#pubImg").hidden = true; $("#pubImg").removeAttribute("src");
+  clearInterval(pubTimer); pubTimer = null; embStop(); $(".pub").querySelector(".tthome")?.remove(); $(".pub").classList.remove("tt"); $("#pubImg").hidden = true; $("#pubImg").removeAttribute("src");
   if (url) { f.src = url; f.hidden = false; $("#pubMsg").hidden = true; }
   else { f.removeAttribute("src"); f.hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = msg || "Elige una plataforma."; }
 }
 $("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?channel=" + encodeURIComponent(chan("twitch")) + "&parent=" + location.hostname + "&muted=true") : pub(null, "Pon tu canal de Twitch en ⚙ Ajustes.");
 $("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
-// TikTok no deja meter su reproductor en otra página: se muestran fotos del reproductor real
-// que ya está abierto en la ventana de chat (mismo retraso que tu público).
-$("#pubTT").onclick = () => {
+// TikTok dentro del panel: su página real (video + chat), ajustada al tamaño de este recuadro.
+// Puedes tocar, deslizar con la rueda y escribir (haz clic en la caja "Comentar" y teclea).
+let embTimer = null, embBusy = false, embSize = "", embV = { w: 0, h: 0 };
+function embStop(){ clearInterval(embTimer); embTimer = null; embSize = ""; $(".pub").classList.remove("emb"); $(".pub").removeAttribute("tabindex"); }
+async function embFit(){
+  const r = $(".pub").getBoundingClientRect(), key = Math.round(r.width) + "x" + Math.round(r.height);
+  if (key === embSize) return; embSize = key;
+  const x = await api("/api/tiktok/embed", { w: r.width, h: r.height });
+  if (x && x.ok) embV = { w: x.vw, h: x.vh };
+  if (!x || !x.ok) { embSize = ""; $("#pubImg").hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = x && x.error === "nochat" ? "Abriendo TikTok… (toca TIKTOK otra vez en unos segundos)" : "No pude abrir TikTok."; }
+}
+$("#pubTT").onclick = async () => {
   if (!chan("tiktok")) return pub(null, "Pon tu usuario de TikTok en ⚙ Ajustes.");
-  pub(null, "Conectando con TikTok…");
-  let busy = false;
-  const tick = async () => {
-    if (busy || document.hidden) return; busy = true;
+  pub(null, "Abriendo TikTok…");
+  const box = $(".pub"); box.classList.add("tt", "emb"); box.tabIndex = 0;
+  await embFit();
+  embTimer = setInterval(async () => {
+    if (embBusy || document.hidden) return; embBusy = true;
     try {
-      const r = await api("/api/tiktok/frame", {});
-      if (!pubTimer) return;
-      if (r && r.ok) { $("#pubImg").src = r.img; $("#pubImg").hidden = false; $("#pubMsg").hidden = true; }
-      else { $("#pubImg").hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = r && r.error === "nochat" ? "Abriendo la ventana de TikTok…" : r && r.error === "away" ? "Regresando a tu LIVE…" : "Cargando TikTok…"; }
-    } finally { busy = false; }
-  };
-  $(".pub").classList.add("tt");
-  pubTimer = setInterval(tick, 800); tick();
+      const r = await api("/api/tiktok/embed/frame");
+      if (!embTimer) return;
+      if (r && r.ok) { $("#pubImg").src = "data:image/jpeg;base64," + r.img; $("#pubImg").hidden = false; $("#pubMsg").hidden = true; embHome(r.away); }
+    } finally { embBusy = false; }
+  }, 70);
 };
-$("#pubOff").onclick = () => pub(null, "Reproductor cerrado.");
+function embHome(away){
+  let b = $(".pub .tthome");
+  if (!away) { b && b.remove(); return; }
+  if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { kind: "home" }); }; $(".pub").appendChild(b); }
+}
+{
+  const img = $("#pubImg"), box = $(".pub");
+  const pt = e => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * embW(), y: (e.clientY - r.top) / r.height * embH() }; };
+  const embW = () => embV.w, embH = () => embV.h;  // coordenadas de la página de TikTok (más grande que el recuadro)
+  img.addEventListener("click", e => { if (!embTimer) return; box.focus(); api("/api/tiktok/embed/input", { kind: "click", ...pt(e) }); });
+  img.addEventListener("wheel", e => { if (!embTimer) return; e.preventDefault(); api("/api/tiktok/embed/input", { kind: "wheel", dy: e.deltaY, ...pt(e) }); }, { passive: false });
+  box.addEventListener("keydown", e => {
+    if (!embTimer || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key.length === 1) api("/api/tiktok/embed/input", { kind: "text", text: e.key });
+    else api("/api/tiktok/embed/input", { kind: "key", key: e.key });
+  });
+  box.addEventListener("paste", e => { if (!embTimer) return; e.preventDefault(); api("/api/tiktok/embed/input", { kind: "text", text: e.clipboardData.getData("text") }); });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => embTimer && embFit(), 400); });
+}
+$("#pubOff").onclick = () => { if (embTimer) api("/api/tiktok/embed", { close: true }); pub(null, "Reproductor cerrado."); };
 
 // ---------- diseño (auto / vertical / horizontal) ----------
 let layout = localStorage.getItem("layout") || "auto";
@@ -816,7 +847,7 @@ $("#offGo").onclick = async () => {
 };
 $("#bMic").onclick = toggleMic; $("#bCam").onclick = toggleCam; $("#bPriv").onclick = () => $("#qPriv").click();
 addEventListener("keydown", e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || $("#dlg").open) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.closest(".pub") || $("#dlg").open) return;
   const k = e.key.toLowerCase();
   if (k === "m") toggleMic(); else if (k === "c") toggleCam(); else if (k === "p") $("#qPriv").click();
 });
