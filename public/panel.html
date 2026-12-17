@@ -844,6 +844,13 @@ function cmdBar(){
   bp.className = "big2 st " + (priv ? "act" : ""); bp.textContent = priv ? "🙈 PRIVACIDAD ON" : "🙈 PRIVACIDAD";
 }
 let micMuted = null, camOn = null;
+// El micrófono puede apagarse con su propio botón (Captain 560 y otros): se revisa cada segundo y el panel lo muestra al instante.
+setInterval(async () => {
+  if (!cfg || !cfg.privacy || !cfg.privacy.micDevice || document.hidden) return;
+  const m = await api("/api/mic"); if (!m || !m.ok) return;
+  sysMicAt = Date.now();
+  if (m.muted !== sysMic) { const before = sysMic; sysMic = m.muted; micMuted = m.muted; cmdBar(); if (before != null) toast(m.muted ? "🔇 Micrófono apagado (botón del micrófono)" : "🎙 Micrófono encendido"); }
+}, 1000);
 let sysMicAt = 0, sysMic = null;
 async function readMicCam(){
   micMuted = null; camOn = null;
