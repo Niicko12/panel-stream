@@ -4,9 +4,12 @@
   "description": "Panel web local para controlar OBS (Twitch/Kick) y TikTok LIVE Studio desde una sola página en macOS.",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "mkdir -p bin && for h in ax wid mic ttscene; do swiftc -O helpers/$h.swift -o bin/$h || exit 1; done",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "app": "zsh scripts/make-app.sh"
   }
 }

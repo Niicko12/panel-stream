@@ -288,6 +288,12 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/config/set") { fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2)); return send(res, 200, readCfg()); }
   if (u.pathname === "/api/obs/profiles") return send(res, 200, profilesStatus());
   if (u.pathname === "/api/obs/state") return send(res, 200, { ready: obsReady, running: (await run("/usr/bin/pgrep", ["-x", "OBS"])).trim() !== "" });
+  if (u.pathname === "/api/apps/quit") {
+    // Cierra OBS y/o TikTok LIVE Studio de forma normal (como Cmd+Q). Nunca a la fuerza.
+    const NAMES = { obs: "OBS", tiktok: "TikTok LIVE Studio" }, out = {};
+    for (const k of [].concat(b.apps || [])) if (NAMES[k]) { await run("/usr/bin/osascript", ["-e", `tell application "${NAMES[k]}" to quit`]); out[k] = true; }
+    ttCache.t = 0; return send(res, 200, { ok: true, quit: out });
+  }
   if (u.pathname === "/api/obs/open") { await run("/usr/bin/open", ["-a", "OBS"]); return send(res, 200, { ok: true }); }
   if (u.pathname === "/api/obs/preview") return send(res, 200, await obsPreview());
   if (u.pathname === "/api/tiktok/preview") return send(res, 200, await ttPreview());

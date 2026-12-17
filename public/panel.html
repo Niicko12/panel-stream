@@ -89,6 +89,11 @@
   .warn{color:var(--amber)}.bad{color:var(--red)}.good{color:var(--ok)}
   dialog{background:var(--panel);color:var(--text);border:1px solid var(--olive);border-radius:12px;padding:0;width:min(720px,94vw);max-height:90vh}
   dialog::backdrop{background:#000b}
+  .offrow{display:flex;align-items:center;gap:10px;padding:12px;margin:6px 0;border:1px solid var(--line,#333);border-radius:10px;cursor:pointer;font-size:17px}
+  .offrow input{width:22px;height:22px}
+  .offrow small{margin-left:auto;opacity:.7}
+  #dlgOff{width:min(440px,94vw)}
+  .danger{background:#7a1f16;color:#fff;border-color:#c0392b}
   .dlg{padding:18px 20px;overflow:auto;max-height:90vh}
   .dlg h3{margin:18px 0 6px;color:var(--olive);font-size:16px}
   .fld{display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center;margin:6px 0}
@@ -168,6 +173,7 @@
   </div>
   <button class="big2 st" id="bCam" title="Cámara (C)">📷 CAM</button>
   <button class="big2 st" id="bPriv" title="Privacidad (P)">🙈 PRIVACIDAD</button>
+  <button class="big2 st" id="bOff" title="Cerrar programas">⏻ APAGAR</button>
 </div>
 
 <main>
@@ -266,6 +272,16 @@
   </section>
 </main>
 
+<dialog id="dlgOff"><div class="dlg">
+  <h2 class="st">Apagar programas</h2>
+  <p class="help">Elige qué cerrar. Se cierran normal, como con ⌘Q. Si estás en vivo, termina la transmisión primero.</p>
+  <label class="offrow"><input type="checkbox" id="offObs"> <b>OBS</b> <small id="offObsSt"></small></label>
+  <label class="offrow"><input type="checkbox" id="offTT"> <b>TikTok LIVE Studio</b> <small id="offTTSt"></small></label>
+  <div class="row" style="margin-top:14px;gap:8px;display:flex;justify-content:flex-end">
+    <button class="st" id="offCancel">Cancelar</button>
+    <button class="st danger" id="offGo">⏻ Apagar seleccionados</button>
+  </div>
+</div></dialog>
 <dialog id="dlg"><div class="dlg">
   <h2 class="st">Ajustes</h2>
   <p class="help">El panel lee tus escenas y fuentes de OBS. Elige cuál es cuál. Deja "— ninguno —" en lo que no uses. Tus claves de transmisión nunca pasan por aquí: se ponen en OBS → Ajustes → Emisión.</p>
@@ -726,6 +742,19 @@ async function toggleCam(){
   if (hasTT) { toast(anyOn ? "Apagando cámara… (TikTok tarda 2-3 s)" : "Prendiendo cámara…"); const r = await api("/api/tiktok/cam", { off: anyOn }); ttCamOff = r ? r.camOff : null; ttCamAt = Date.now(); if (r && !r.ok) toast("TikTok: " + (r.error || "no se pudo")); }
   await readMicCam(); cmdBar(); toast(anyOn ? "Cámara apagada" : "Cámara encendida");
 }
+$("#bOff").onclick = async () => {
+  const obsRun = (await api("/api/obs/state", {}))?.running, ttRun = tt.open;
+  const set = (id, st, on, live) => { const c = $(id); c.checked = on && !live; c.disabled = !on || live; $(st).textContent = !on ? "cerrado" : live ? "🔴 en vivo" : "abierto"; };
+  set("#offObs", "#offObsSt", obsRun, S.streaming); set("#offTT", "#offTTSt", ttRun, tt.live);
+  $("#dlgOff").showModal();
+};
+$("#offCancel").onclick = () => $("#dlgOff").close();
+$("#offGo").onclick = async () => {
+  const apps = []; if ($("#offObs").checked) apps.push("obs"); if ($("#offTT").checked) apps.push("tiktok");
+  if (!apps.length) return toast("Elige al menos uno");
+  $("#dlgOff").close(); await api("/api/apps/quit", { apps });
+  toast("Cerrando " + apps.map(a => a === "obs" ? "OBS" : "TikTok LIVE Studio").join(" y ") + "…");
+};
 $("#bMic").onclick = toggleMic; $("#bCam").onclick = toggleCam; $("#bPriv").onclick = () => $("#qPriv").click();
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || $("#dlg").open) return;

@@ -83,3 +83,15 @@ El servidor solo escucha en `127.0.0.1` y rechaza peticiones con otro `Host`, as
 ## Licencia
 
 MIT
+
+## Abrir con doble clic
+
+```bash
+npm run app        # crea "Panel Stream.app" en tu Escritorio
+```
+
+Doble clic en la app: arranca el servidor si hace falta y abre el panel en su propia ventana. Puedes moverla al Dock.
+
+## Apagar programas
+
+El botón **⏻ APAGAR** de la barra deja elegir cerrar OBS, TikTok LIVE Studio o los dos. Se cierran normal (como ⌘Q). Si uno está en vivo, no se deja cerrar.
