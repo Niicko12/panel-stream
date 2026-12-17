@@ -217,10 +217,11 @@ const cdp = (method, params = {}) => new Promise(res => {
 async function ttFrame() {
   if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
   if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
-  // En vivo: solo el video. Sin LIVE: el centro del área del reproductor en 9:16 (sin menú ni chat de la página).
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}return{sx:scrollX,sy:scrollY,url:location.href,live:!!v&&!v.paused,area:box(v)||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
+  // En vivo: solo la imagen del video (sin franjas negras). Sin LIVE: el centro del área del reproductor en 9:16 (sin menú ni chat de la página).
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}let vb=box(v);if(vb&&v.videoWidth&&v.videoHeight){const k=Math.min(vb.w/v.videoWidth,vb.h/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;vb={x:vb.x+(vb.w-w)/2,y:vb.y+(vb.h-h)/2,w,h}}return{sx:scrollX,sy:scrollY,url:location.href,live:!!v&&!v.paused,area:vb||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
   const info = r?.result?.value;
   if (!info) return { ok: false, error: "sin imagen" };
+  if (awayFromLive(info.url)) return { ok: false, error: "away" };  // nunca mostrar el directo de otra persona
   const b = info.area, live = info.live;
   const scale = Math.min(2, 1400 / b.h, 1400 / b.w);  // nítido en pantallas Retina
   const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });

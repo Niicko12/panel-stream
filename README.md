@@ -13,8 +13,7 @@ Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas n
 - **Salud del stream:** tiempo en vivo, kbps, caídas de cuadros, FPS y CPU con colores.
 - **Controles rápidos:** cámara, juego, fondo, overlay, micrófono y audio del juego con volumen.
 - **Comentarios:** "Todos" junta TikTok y Twitch en una lista de texto (gasta casi nada). Cada mensaje lleva inicial con color, nombre y etiqueta de plataforma. Twitch y Kick muestran su chat oficial; TikTok, sus comentarios en texto grande con una caja para responder.
-- **Vistas de TikTok interactivas:** los clics y la rueda del mouse llegan a la ventana real de TikTok. Si un clic te lleva a otro directo, aparece "↩ Volver a mi LIVE".
-- **Así te ve tu público:** el reproductor real de Twitch o Kick dentro del panel, con el mismo retraso que la gente. Carga solo cuando lo pides. TikTok también se ve dentro del panel: fotos del reproductor real de la ventana de chat de TikTok (puerto CDP 9333; si está cerrada, el panel la abre). Sin LIVE se ve la página de TikTok tal cual.
+- **Así te ve tu público:** el reproductor real de Twitch o Kick dentro del panel, con el mismo retraso que la gente. Carga solo cuando lo pides. TikTok también se ve dentro del panel: fotos del reproductor real de la ventana de chat de TikTok (puerto CDP 9333; si está cerrada, el panel la abre). Solo muestra TU LIVE, recortado al video y en grande; sin LIVE se ve el aviso de TikTok.
 - **Privacidad en todas partes:** un toque oculta la cámara en OBS, cambia TikTok LIVE Studio a una escena sin cámara (por ejemplo "Vacía") y silencia tu micrófono a nivel de macOS, así deja de oírse en TikTok y en OBS. Otro toque lo regresa todo como estaba. Se configura en ⚙ Ajustes → Privacidad.
 - **Pausa:** cambia a tu escena de "Ya vuelvo" y regresa.
 - **Monitor vertical u horizontal:** el diseño se acomoda solo (Auto) o eliges Vertical / Horizontal arriba a la derecha.
