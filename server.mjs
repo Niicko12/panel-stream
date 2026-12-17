@@ -124,7 +124,7 @@ function profilesStatus() {
     let name = f, hasKey = false, server = "";
     try { const ini = fs.readFileSync(`${dir}/${f}/basic.ini`, "utf8"); const m = ini.match(/^Name=(.*)$/m); if (m) name = m[1].trim(); } catch {}
     try { const sv = JSON.parse(fs.readFileSync(`${dir}/${f}/service.json`, "utf8")); hasKey = !!(sv.settings && sv.settings.key); server = (sv.settings && (sv.settings.service || sv.settings.server)) || ""; } catch {}
-    out.push({ name, hasKey, server });
+    out.push({ name, hasKey, custom: server ? !/^[A-Za-z]/.test(server) || /:\/\//.test(server) : false });
   }
   return out;
 }
