@@ -200,15 +200,13 @@ const cdp = (method, params = {}) => new Promise(res => {
 async function ttFrame() {
   if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
   if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const v=[...document.querySelectorAll("video")].map(v=>[v,v.getBoundingClientRect()]).filter(([v,b])=>b.width>50&&b.height>50).sort((a,b)=>b[1].width*b[1].height-a[1].width*a[1].height)[0];if(!v)return null;const b=v[1];return{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height,live:!v[0].paused}})()` });
-  let b = r?.result?.value, live = true;
-  if (!b) { // sin LIVE: se muestra la página de TikTok tal cual (su aviso de "LIVE finalizado", perfil, etc.)
-    const v = await cdp("Runtime.evaluate", { returnByValue: true, expression: "({x:scrollX,y:scrollY,w:innerWidth,h:innerHeight})" });
-    b = v?.result?.value; live = false;
-    if (!b) return { ok: false, error: "sin imagen" };
-  }
-  const scale = Math.min(1, 540 / b.h);
-  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 70, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
+  // En vivo: solo el video. Sin LIVE: el centro del área del reproductor en 9:16 (sin menú ni chat de la página).
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}return{live:!!v&&!v.paused,area:box(v)||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
+  const info = r?.result?.value;
+  if (!info) return { ok: false, error: "sin imagen" };
+  const b = info.area, live = info.live;
+  const scale = Math.min(2, 1400 / b.h, 1400 / b.w);  // nítido en pantallas Retina
+  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
   if (!shot?.data) return { ok: false, error: "sin imagen" };
   return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, w: b.w, h: b.h };
 }
