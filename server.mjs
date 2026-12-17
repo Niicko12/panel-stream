@@ -201,14 +201,48 @@ async function ttFrame() {
   if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
   if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
   // En vivo: solo el video. Sin LIVE: el centro del área del reproductor en 9:16 (sin menú ni chat de la página).
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}return{live:!!v&&!v.paused,area:box(v)||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const box=e=>{if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height}:null};const v=[...document.querySelectorAll("video")].filter(v=>box(v)).sort((a,b)=>box(b).w*box(b).h-box(a).w*box(a).h)[0];const p=box(document.querySelector('[data-e2e="player-area"]'));if(p&&p.h>p.w*16/9){const h=p.w*16/9;p.y+=(p.h-h)/2;p.h=h}return{sx:scrollX,sy:scrollY,url:location.href,live:!!v&&!v.paused,area:box(v)||p||{x:scrollX,y:scrollY,w:innerWidth,h:innerHeight}}})()` });
   const info = r?.result?.value;
   if (!info) return { ok: false, error: "sin imagen" };
   const b = info.area, live = info.live;
   const scale = Math.min(2, 1400 / b.h, 1400 / b.w);  // nítido en pantallas Retina
   const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
   if (!shot?.data) return { ok: false, error: "sin imagen" };
-  return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, w: b.w, h: b.h };
+  return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, view: { x: b.x - info.sx, y: b.y - info.sy, w: b.w, h: b.h }, away: awayFromLive(info.url) };
+}
+// Pestaña TikTok de Comentarios: imagen del chat real de la página de TikTok (igual que en la app).
+async function ttChatFrame() {
+  if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
+  if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const e=document.querySelector('[data-e2e="public-screen-container"],[data-e2e="live-chat-container"]');if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height,sx:scrollX,sy:scrollY,url:location.href}:null})()` });
+  const b = r?.result?.value;
+  if (!b) return { ok: false, error: "sin chat" };
+  const scale = Math.min(2, 1600 / b.h);
+  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
+  return shot?.data ? { ok: true, img: "data:image/jpeg;base64," + shot.data, view: { x: b.x - b.sx, y: b.y - b.sy, w: b.w, h: b.h }, away: awayFromLive(b.url) } : { ok: false, error: "sin imagen" };
+}
+// Clics, rueda y texto desde el panel hacia la ventana real de TikTok (coordenadas de la página).
+const awayFromLive = url => { const u = readCfg().channels?.tiktok; return !!u && !String(url || "").toLowerCase().includes(`/@${u.toLowerCase()}/live`); };
+async function ttInput(b) {
+  if (!ttWs || ttWs.readyState !== 1) return { ok: false };
+  const x = Number(b.x) || 0, y = Number(b.y) || 0;
+  if (b.kind === "click") {
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  } else if (b.kind === "wheel") {
+    await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: Math.max(-2000, Math.min(2000, Number(b.dy) || 0)) });
+  } else if (b.kind === "text" && typeof b.text === "string" && b.text.trim()) {
+    // Escribe en la caja "Comentar" del chat de TikTok y envía con Enter.
+    const f = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const c=document.querySelector('[data-e2e="live-chat-container"],[data-e2e="public-screen-container"]')||document;const e=c.querySelector('[contenteditable="true"],textarea,input[type="text"]');if(!e)return false;e.focus();return true})()` });
+    if (!f?.result?.value) return { ok: false, error: "no encontré la caja de comentarios" };
+    await cdp("Input.insertText", { text: b.text.slice(0, 150) });
+    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
+  } else if (b.kind === "home") {
+    const u = readCfg().channels?.tiktok;
+    if (u) await cdp("Page.navigate", { url: `https://www.tiktok.com/@${encodeURIComponent(u)}/live` });
+  }
+  return { ok: true };
 }
 // Si la ventana de chat de TikTok no está abierta, se abre (máx. una vez cada 30 s).
 let ttOpenAt = 0;
@@ -310,6 +344,8 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
   if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
+  if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
+  if (u.pathname === "/api/tiktok/chatframe") return send(res, 200, await ttChatFrame());
   if (u.pathname === "/api/tiktok/frame") return send(res, 200, await ttFrame());
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
