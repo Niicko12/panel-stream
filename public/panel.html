@@ -140,7 +140,7 @@
   .pub .pe{position:absolute}
   .pub img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
   .pub.tt{aspect-ratio:auto;height:min(85vh,900px)}
-  .pub.emb{height:min(80vh,820px);outline:none}.pub.emb:focus{border-color:#c9dc8a}
+  .pub.emb{height:auto;aspect-ratio:4/3;max-height:min(80vh,820px);outline:none}.pub.emb:focus{border-color:#c9dc8a}
   .pub.emb img{object-fit:fill;cursor:pointer}
   .tthome{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:2}
   .kchat{height:360px;width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#0b0d08}
@@ -149,7 +149,7 @@
   main>section{grid-column:auto;margin:0}
   #aDest{grid-area:dest}#aPrev{grid-area:prev}#aSalud{grid-area:salud}#aCtrl{grid-area:ctrl}#aAudio{grid-area:audio}#aChat{grid-area:chat}#aPub{grid-area:pub}
   /* Pantalla vertical (alta): 3 columnas con comentarios al lado. Pantalla horizontal (ancha): una columna centrada. */
-  body.lay-v main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(300px,.8fr);grid-template-areas:"dest dest chat" "prev prev chat" "salud ctrl chat" "pub audio chat";align-items:start}
+  body.lay-v main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(330px,.9fr);grid-template-areas:"dest dest chat" "prev prev chat" "salud ctrl chat" "pub audio chat";align-items:start}
   body.lay-v #aChat{position:sticky;top:76px;height:calc(100vh - 100px);display:flex;flex-direction:column}
   body.lay-v #aChat .chatbox,body.lay-v #aChat .kchat{flex:1;height:auto;min-height:200px}
   body.lay-h main{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(320px,.85fr);grid-template-areas:"dest prev chat" "salud prev chat" "ctrl pub chat" "audio pub chat";align-items:start}
@@ -160,7 +160,7 @@
   body.lay-h .prevs{grid-template-columns:minmax(120px,30%) 1fr}
   body.lay-h .pbox.v{aspect-ratio:auto;height:min(52vh,520px)}
   body.lay-h .pub.tt{height:min(70vh,700px)}
-  body.lay-h .pub.emb{height:min(78vh,760px)}
+  body.lay-h .pub.emb{max-height:min(78vh,760px)}
   @media (max-width:760px){body.lay-h main,body.lay-v main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}body.lay-v #aChat{position:static;height:auto}body .stats{grid-template-columns:repeat(3,1fr)}}
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
@@ -766,7 +766,8 @@ function ttEmbed(which, box, img, msg){
         if (!E.size) await fit();
         const r = await api("/api/tiktok/embed/frame", { which, cid: CID });
         if (!E.timer) return;
-        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); img.style.objectFit = r.key && E.size && r.key !== E.size ? "contain" : "fill"; }  // si otro panel abierto cambió el tamaño, no se deforma
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); img.style.objectFit = r.key && E.size && r.key !== E.size ? "contain" : "fill"; }
+        else if (r && r.closed) E.size = "";  // la vista se cerró (reinicio del servidor, 20 s sin uso): se vuelve a abrir  // si otro panel abierto cambió el tamaño, no se deforma
       } finally { E.busy = false; }
     }, 70);
   };

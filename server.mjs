@@ -281,7 +281,7 @@ async function embOpen1(key, w, h) {
   if (!EMB_CSS[which]) return { ok: false };
   const c = readCfg(), user = c.channels?.tiktok, e = embOf(key);
   if (!user) return { ok: false, error: "sin usuario" };
-  w = Math.max(240, Math.min(1600, Math.round(w || 900))); h = Math.max(240, Math.min(1400, Math.round(h || 700)));
+  w = Math.max(240, Math.min(1600, Math.round(w || 900))); h = Math.max(240, Math.min(2200, Math.round(h || 700)));  // hasta 2200: columnas de comentarios altas (pantallas verticales)
   e.seenAt = Date.now();
   if (!e.ws || e.ws.readyState !== 1) {
     let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { openTtChat(); return { ok: false, error: "nochat" }; }
@@ -492,10 +492,11 @@ http.createServer(async (req, res) => {
     if (typeof b.voz === "boolean" || typeof b.sonido === "boolean") { fs.writeFileSync(f, JSON.stringify(st)); if (b.voz === false) execFile("pkill", ["-x", "say"], () => {}); }
     return send(res, 200, st);
   }
+  if (u.pathname === "/api/tiktok/embed/list") return send(res, 200, Object.values(embs).map(e => ({ key: e.key, size: e.sizeKey, vw: e.w, vh: e.h, open: !!e.targetId, url: e.url, seen: Date.now() - e.seenAt })));
   if (u.pathname.startsWith("/api/tiktok/embed")) {
     const which = b.which === "chat" ? "chat" : "live", cid = String(b.cid || "").replace(/[^a-z0-9]/gi, "").slice(0, 12), key = cid ? `${which}@${cid}` : which, e = embOf(key);
     if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(key), { ok: true }) : await embOpen(key, b.w, b.h));
-    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: !/^about:/.test(e.url || "about:") && awayFromLive(e.url), off: (e.offN || 0) >= 3, key: e.sizeKey || "" } : { ok: false }); }
+    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: !/^about:/.test(e.url || "about:") && awayFromLive(e.url), off: (e.offN || 0) >= 3, key: e.sizeKey || "" } : { ok: false, closed: !e.targetId }); }
     if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(key, b));
   }
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
