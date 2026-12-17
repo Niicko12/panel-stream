@@ -1,0 +1,12 @@
+{
+  "name": "panel-stream",
+  "version": "1.0.0",
+  "description": "Panel web local para controlar OBS (Twitch/Kick) y TikTok LIVE Studio desde una sola página en macOS.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "mkdir -p bin && swiftc -O helpers/ax.swift -o bin/ax && swiftc -O helpers/wid.swift -o bin/wid",
+    "start": "node server.mjs"
+  }
+}

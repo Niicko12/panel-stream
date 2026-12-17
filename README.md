@@ -1,0 +1,74 @@
+# Panel Stream
+
+Un centro de mando web para streamers en macOS. Desde una sola página controlas **OBS** (Twitch o Kick) y **TikTok LIVE Studio**, ves lo que ve tu público y revisas la salud de la transmisión.
+
+Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas ni claves que pegar en el panel.
+
+## Qué hace
+
+- **Destinos claros.** Marcas TikTok, Twitch o Kick y un solo botón dice exactamente qué va a iniciar ("Iniciar en TikTok + Kick").
+- **Seguro contra accidentes.** Iniciar y terminar piden dos toques.
+- **Vista previa en vivo** de TikTok (vertical) y OBS (horizontal): fotos cada segundo, o video fluido a 30 fps.
+- **Salud del stream:** tiempo en vivo, kbps, caídas de cuadros, FPS y CPU con colores.
+- **Controles rápidos:** cámara, juego, fondo, overlay, micrófono y audio del juego con volumen.
+- **Privacidad:** un toque oculta la cámara y silencia el micrófono.
+- **Pausa:** cambia a tu escena de "Ya vuelvo" y regresa.
+- **Configurable:** el asistente de ⚙ Ajustes lee tus escenas, fuentes y perfiles de OBS. Nada está fijo en el código.
+- **Tus claves no se exponen:** el servidor bloquea las peticiones que leen o cambian la clave de transmisión.
+
+## Requisitos
+
+- macOS con [OBS Studio](https://obsproject.com) 28 o más nuevo (trae obs-websocket).
+- [Node.js](https://nodejs.org) 22 o más nuevo.
+- Xcode Command Line Tools (`xcode-select --install`) para compilar dos ayudantes pequeños en Swift.
+- Opcional: TikTok LIVE Studio.
+
+## Instalación
+
+```bash
+git clone https://github.com/Niicko12/panel-stream.git
+cd panel-stream
+npm run build    # compila bin/ax y bin/wid
+npm start        # abre http://127.0.0.1:4466
+```
+
+1. En OBS: **Herramientas → Ajustes del servidor WebSocket → Activar servidor WebSocket**. El panel lee la contraseña solo, desde la configuración de OBS.
+2. Abre `http://127.0.0.1:4466` y entra a **⚙ Ajustes**. Elige el perfil y la escena de Twitch y Kick, tu cámara, juego, micrófono y demás.
+3. Para controlar TikTok LIVE Studio, macOS pedirá permiso de **Accesibilidad** para Terminal (o la app desde donde corras `npm start`). Para la vista previa de TikTok pedirá **Grabación de pantalla**.
+
+## Cómo organizar OBS
+
+OBS solo transmite a **un destino a la vez**. La forma más simple:
+
+- Un **perfil** por plataforma (por ejemplo "Twitch" y "Kick"), cada uno con su clave en **Ajustes → Emisión**.
+- Una **escena** por plataforma, si quieres diseños distintos.
+
+El panel cambia de perfil y escena por ti. El botón de cada destino dice "Falta tu clave" si ese perfil no tiene clave.
+
+Para Twitch y Kick **al mismo tiempo** necesitas un complemento de multistream como [obs-multi-rtmp](https://github.com/sorayuki/obs-multi-rtmp). En una laptop eso puede dar lag.
+
+## Fondo virtual en OBS (opcional)
+
+Para quitar el fondo detrás de ti solo en la cámara, usa [obs-backgroundremoval](https://github.com/royshil/obs-backgroundremoval). En OBS 30 o más nuevo, el complemento debe quedar en `~/Library/Application Support/obs-studio/plugins/`. Luego pon una imagen detrás de la cámara y elígela en ⚙ Ajustes como "Fondo detrás de ti".
+
+## Cómo funciona
+
+| Parte | Archivo |
+| --- | --- |
+| Servidor local (HTTP + puente a obs-websocket) | `server.mjs` |
+| Página del panel | `public/panel.html` |
+| Pulsar botones de TikTok LIVE Studio por accesibilidad | `helpers/ax.swift` |
+| Ubicar la ventana de TikTok LIVE Studio para la vista previa | `helpers/wid.swift` |
+| Tus ajustes (se crea solo, no se sube a git) | `panel-config.json` |
+
+El servidor solo escucha en `127.0.0.1` y rechaza peticiones con otro `Host`, así que otras páginas web no pueden controlarlo.
+
+## Limitaciones
+
+- Solo macOS.
+- TikTok LIVE Studio no tiene API pública. El panel pulsa su botón "Iniciar LIVE" por accesibilidad, y puede romperse si TikTok cambia su app.
+- El recorte de la vista previa de TikTok asume el diseño vertical por defecto de LIVE Studio.
+
+## Licencia
+
+MIT

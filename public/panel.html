@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel Stream</title>
+<style>
+  :root{--bg:#0e110b;--panel:#171c12;--panel2:#1e2517;--line:#33402a;--olive:#9bb05a;--olive-d:#5d6e34;--text:#e4ebc8;--mute:#8a9470;--red:#e0442f;--amber:#d9b01e;--ok:#7fd36b}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+  .st{font-family:"DIN Condensed",Impact,"Arial Narrow",sans-serif;letter-spacing:.08em;text-transform:uppercase}
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(135deg,#1a2013 0 14px,#161b10 14px 28px);position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:28px}
+  .hz{height:7px;background:repeating-linear-gradient(135deg,var(--amber) 0 12px,#111 12px 24px)}
+  .chips{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+  .chip{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;background:#0008;border:1px solid var(--line);font-size:13px}
+  .chip.live{border-color:var(--red);color:#fff;background:#4a1d17}
+  .dot{width:10px;height:10px;border-radius:50%;background:#555;flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.warn{background:var(--amber)}
+  .dot.live{background:var(--red);box-shadow:0 0 10px var(--red);animation:p 1.2s infinite}
+  @keyframes p{50%{opacity:.35}}
+  main{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;padding:18px 20px 40px;max-width:1440px;margin:0 auto}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 16px;position:relative;grid-column:span 12}
+  section::before{content:"";position:absolute;left:-1px;top:-1px;width:18px;height:18px;border-left:3px solid var(--olive);border-top:3px solid var(--olive);border-radius:10px 0 0 0}
+  .c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}
+  @media (max-width:1000px){.c4,.c6,.c8{grid-column:span 12}}
+  h2{margin:0 0 4px;font-size:20px;color:var(--olive)}
+  .help{font-size:13px;color:var(--mute);margin:0 0 12px}
+  button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px 14px;cursor:pointer;transition:transform .08s,background .15s,border-color .15s}
+  button:hover:not(:disabled){border-color:var(--olive-d)}
+  button:active:not(:disabled){transform:scale(.97)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .big{font-size:21px;padding:15px;width:100%}
+  .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+  .go{background:#2a4a1d;border-color:var(--ok)}
+  .stop{background:#4a1d17;border-color:var(--red)}
+  .arm{background:var(--amber)!important;color:#111!important;border-color:var(--amber)!important}
+  .sel{background:var(--olive-d);border-color:var(--olive);color:#fff}
+  .dests{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:800px){.dests{grid-template-columns:1fr}}
+  .dest{background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;display:block;width:100%}
+  .dest[hidden]{display:none}
+  .dest.on{border-color:var(--olive);background:#243018}
+  .dest.live{border-color:var(--red);background:#3a1a15}
+  .dest .t{display:flex;align-items:center;gap:8px;font-size:22px}
+  .dest .ck{margin-left:auto;width:24px;height:24px;border-radius:6px;border:2px solid var(--mute);display:grid;place-items:center;font-size:16px;color:#111}
+  .dest.on .ck{background:var(--olive);border-color:var(--olive)}
+  .dest.on .ck::after{content:"✓"}
+  .dest .via{font-size:12px;color:var(--mute);margin-top:2px}
+  .dest .stt{font-size:13px;margin-top:8px}
+  .dest u{cursor:pointer}
+  .group{font-size:12px;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:8px 10px 10px;grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .group>.gl{grid-column:1/-1}
+  @media (max-width:800px){.group{grid-column:span 1;grid-template-columns:1fr}}
+  .note{font-size:13px;padding:8px 10px;border-radius:8px;margin-top:10px;background:#2b2710;border:1px solid #5a5020;color:#e9d98a}
+  .note[hidden]{display:none}
+  .prevs{display:grid;grid-template-columns:minmax(170px,280px) 1fr;gap:14px;align-items:start}
+  @media (max-width:700px){.prevs{grid-template-columns:1fr}}
+  .pl{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--olive);margin-bottom:6px}
+  .pl .mini{margin-left:auto}
+  .pbox{position:relative;background:#000;border:2px solid var(--olive-d);border-radius:8px;overflow:hidden}
+  .pbox.v{aspect-ratio:294/638}.pbox.h{aspect-ratio:16/9}
+  .pbox img,.pbox video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  .pbox img:not([src]){display:none}
+  .pbox video[hidden]{display:none}
+  .pbox video.crop{width:500%;height:134.48%;left:-200%;top:-20.22%;object-fit:fill;inset:auto}
+  .pe{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:13px;text-align:center;padding:10px}
+  .pe[hidden]{display:none}
+  .mini{padding:4px 9px;font-size:12px}
+  .tog{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);margin-bottom:8px}
+  .tog .n{font-weight:600}.tog .s{font-size:12px;color:var(--mute)}
+  .tog.off{opacity:.45}
+  .sw{position:relative;width:62px;height:32px;flex:none;border-radius:16px;background:#3a2420;border:1px solid #5a3229;padding:0}
+  .sw::after{content:"OFF";position:absolute;top:3px;left:4px;width:26px;height:24px;border-radius:12px;background:#7a4a40;font:700 9px/24px sans-serif;text-align:center;color:#fff;transition:left .15s}
+  .sw.on{background:#243a1c;border-color:var(--olive)}
+  .sw.on::after{content:"ON";left:30px;background:var(--olive);color:#111}
+  input[type=range]{width:100%;accent-color:var(--olive)}
+  .vol{display:flex;align-items:center;gap:10px;margin:-2px 0 10px}.vol span{font-size:12px;color:var(--mute);width:44px;text-align:right}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .quick button{padding:14px 8px;font-size:16px}
+  .quick button[hidden]{display:none}
+  .quick .act{background:#4a1d17;border-color:var(--red)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;text-align:center}
+  .stat b{display:block;font-size:24px;font-family:"DIN Condensed",Impact,sans-serif;letter-spacing:.04em}
+  .stat small{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .warn{color:var(--amber)}.bad{color:var(--red)}.good{color:var(--ok)}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--olive);border-radius:12px;padding:0;width:min(720px,94vw);max-height:90vh}
+  dialog::backdrop{background:#000b}
+  .dlg{padding:18px 20px;overflow:auto;max-height:90vh}
+  .dlg h3{margin:18px 0 6px;color:var(--olive);font-size:16px}
+  .fld{display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:center;margin:6px 0}
+  @media (max-width:600px){.fld{grid-template-columns:1fr}}
+  .fld label{font-size:14px}.fld small{display:block;color:var(--mute);font-size:11px}
+  select,input[type=text]{font:inherit;width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#0b0d08;color:var(--text)}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222a19;border:1px solid var(--olive);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;max-width:90vw}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="st" id="title">Panel Stream</h1>
+  <div class="chips" id="chips"></div>
+  <button class="mini" id="btnCfg" title="Ajustes">⚙ Ajustes</button>
+</header>
+<div class="hz"></div>
+
+<main>
+  <section>
+    <h2 class="st">1 · ¿Dónde vas a transmitir?</h2>
+    <p class="help">Toca para marcar. <b>TikTok</b> sale por su app (TikTok LIVE Studio). <b>Twitch y Kick</b> salen por OBS, y OBS solo puede enviar a <b>uno a la vez</b>.</p>
+    <div class="dests">
+      <button class="dest" id="dTikTok">
+        <div class="t st"><span class="dot" id="xTikTok"></span>TikTok<span class="ck"></span></div>
+        <div class="via">vía TikTok LIVE Studio · vertical</div>
+        <div class="stt" id="sTikTok">--</div>
+      </button>
+      <div class="group">
+        <div class="gl">vía OBS · horizontal · elige solo uno</div>
+        <button class="dest" id="dTwitch">
+          <div class="t st"><span class="dot" id="xTwitch"></span>Twitch<span class="ck"></span></div>
+          <div class="stt" id="sTwitch">--</div>
+        </button>
+        <button class="dest" id="dKick">
+          <div class="t st"><span class="dot" id="xKick"></span>Kick<span class="ck"></span></div>
+          <div class="stt" id="sKick">--</div>
+        </button>
+      </div>
+    </div>
+    <div class="note" id="noteLag" hidden>⚠ Transmitir en TikTok y en OBS a la vez carga mucho la Mac. Si ves caídas en "Salud", deja solo uno.</div>
+    <div class="note" id="noteCfg" hidden></div>
+    <div class="row" style="margin-top:12px">
+      <button class="big st go" id="bStart">▶ Iniciar</button>
+      <button class="big st stop" id="bStop">■ Terminar todo</button>
+    </div>
+    <p class="help" style="margin:8px 0 0">Iniciar y terminar piden <b>dos toques</b> para que nunca salgas en vivo por accidente.</p>
+  </section>
+
+  <section class="c8">
+    <h2 class="st">2 · Lo que ve tu público</h2>
+    <p class="help">"Video fluido" muestra video real a 30 fps. Sin él se ven fotos cada segundo (gasta menos).</p>
+    <div class="prevs">
+      <div>
+        <div class="pl st">TikTok <span id="pvTTs"></span><button class="mini" id="hdTT">▶ Video fluido</button></div>
+        <div class="pbox v"><img id="pvTT" alt=""><video id="vdTT" class="crop" muted playsinline hidden></video><span class="pe" id="pvTTe">TikTok LIVE Studio cerrado</span></div>
+      </div>
+      <div>
+        <div class="pl st">OBS · <span id="pvOBSs">--</span><button class="mini" id="hdOBS">▶ Video fluido</button></div>
+        <div class="pbox h"><img id="pvOBS" alt=""><video id="vdOBS" muted playsinline hidden></video><span class="pe" id="pvOBSe">OBS cerrado</span></div>
+      </div>
+    </div>
+    <label class="help" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cPrev"> Mostrar vista previa</label>
+  </section>
+
+  <section class="c4">
+    <h2 class="st">3 · Salud del stream</h2>
+    <p class="help">Verde = bien. Rojo = tu público ve cortes.</p>
+    <div class="stats">
+      <div class="stat"><b id="hTime">--</b><small>En vivo</small></div>
+      <div class="stat"><b id="hKbps">--</b><small>kbps</small></div>
+      <div class="stat"><b id="hDrop">--</b><small>Caídas</small></div>
+      <div class="stat"><b id="hFps">--</b><small>FPS</small></div>
+      <div class="stat"><b id="hCpu">--</b><small>CPU</small></div>
+      <div class="stat"><b id="hRec">--</b><small>Grabando</small></div>
+    </div>
+    <div style="height:10px"></div>
+    <button class="st" id="bRec" style="width:100%">● Grabar</button>
+  </section>
+
+  <section class="c6">
+    <h2 class="st">4 · Controles rápidos</h2>
+    <p class="help">Afectan a OBS (Twitch/Kick). TikTok se controla en su app.</p>
+    <div class="quick">
+      <button class="st" id="qPriv">🙈 Privacidad</button>
+      <button class="st" id="qBrb">☕ Pausa</button>
+    </div>
+    <div id="videoList"></div>
+  </section>
+  <section class="c6">
+    <h2 class="st">5 · Audio</h2>
+    <p class="help">ON = tu público lo escucha.</p>
+    <div id="audioList"></div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="dlg">
+  <h2 class="st">Ajustes</h2>
+  <p class="help">El panel lee tus escenas y fuentes de OBS. Elige cuál es cuál. Deja "— ninguno —" en lo que no uses. Tus claves de transmisión nunca pasan por aquí: se ponen en OBS → Ajustes → Emisión.</p>
+  <div class="fld"><label>Nombre del panel</label><input type="text" id="fTitle"></div>
+  <h3 class="st">Twitch</h3>
+  <div class="fld"><label>Perfil de OBS<small>el que tiene la clave de Twitch</small></label><select id="fTwP"></select></div>
+  <div class="fld"><label>Escena</label><select id="fTwS"></select></div>
+  <h3 class="st">Kick</h3>
+  <div class="fld"><label>Perfil de OBS<small>el que tiene la clave de Kick</small></label><select id="fKiP"></select></div>
+  <div class="fld"><label>Escena</label><select id="fKiS"></select></div>
+  <h3 class="st">TikTok</h3>
+  <div class="fld"><label>Usar TikTok LIVE Studio</label><select id="fTT"><option value="1">Sí</option><option value="0">No</option></select></div>
+  <h3 class="st">Fuentes de video</h3>
+  <div class="fld"><label>Cámara</label><select id="fCam"></select></div>
+  <div class="fld"><label>Juego / capturadora</label><select id="fGame"></select></div>
+  <div class="fld"><label>Fondo detrás de ti<small>imagen</small></label><select id="fBg"></select></div>
+  <div class="fld"><label>Filtro quitar fondo<small>de la cámara</small></label><select id="fFil"></select></div>
+  <div class="fld"><label>Marco / overlay</label><select id="fFrame"></select></div>
+  <div class="fld"><label>Escena de pausa<small>"Ya vuelvo"</small></label><select id="fBrb"></select></div>
+  <h3 class="st">Audio</h3>
+  <div class="fld"><label>Micrófono</label><select id="fMic"></select></div>
+  <div class="fld"><label>Audio del juego</label><select id="fGA"></select></div>
+  <p class="help" style="margin-top:14px">¿Twitch y Kick a la vez? OBS solo no puede. Hace falta un complemento de multistream como "obs-multi-rtmp", y en una laptop puede dar lag.</p>
+  <div class="row" style="margin-top:14px"><button id="cfgCancel">Cancelar</button><button class="go st" id="cfgSave">Guardar</button></div>
+</div></dialog>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 3000); };
+const api = (path, data) => fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-panel": "1" }, body: JSON.stringify(data || {}) }).then(r => r.json()).catch(() => null);
+const req = (requestType, requestData = {}) => api("/api/obs", { requestType, requestData }).then(r => r || { requestStatus: { result: false } });
+const ok = r => r && r.requestStatus && r.requestStatus.result;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let cfg = null, obsUp = false, obsRunning = false, tt = { open: false, live: false }, profiles = [];
+let S = { profile: null, scene: null, streaming: false, recording: false };
+let sel = JSON.parse(localStorage.getItem("sel") || '{"tiktok":true,"obs":null}');
+const saveSel = () => localStorage.setItem("sel", JSON.stringify(sel));
+const D = { twitch: () => cfg.destinos.twitch, kick: () => cfg.destinos.kick };
+const NAME = { twitch: "Twitch", kick: "Kick" };
+const destOk = k => { const d = D[k](); return !!(d.profile && d.scene); };
+const hasKey = k => { const p = profiles.find(x => x.name === D[k]().profile); return !!(p && p.hasKey); };
+const obsDest = () => ["twitch", "kick"].find(k => D[k]().profile === S.profile) || null;
+
+// ---------- doble toque ----------
+const armed = {};
+function twoTap(key, btn, label, run){
+  if (armed[key]) { clearTimeout(armed[key]); armed[key] = null; btn.classList.remove("arm"); run(); return; }
+  btn.classList.add("arm"); btn.textContent = label;
+  armed[key] = setTimeout(() => { armed[key] = null; btn.classList.remove("arm"); render(); }, 3500);
+}
+
+// ---------- destinos ----------
+$("#dTikTok").onclick = () => { if (tt.live) return; sel.tiktok = !sel.tiktok; saveSel(); render(); };
+for (const k of ["twitch", "kick"]) $("#d" + NAME[k]).onclick = () => {
+  if (S.streaming) return toast("Termina la transmisión de OBS antes de cambiar");
+  sel.obs = sel.obs === k ? null : k; saveSel(); render();
+};
+async function goObs(k){
+  const d = D[k]();
+  if (S.profile !== d.profile) { const r = await req("SetCurrentProfile", { profileName: d.profile }); if (!ok(r)) return false; await sleep(1200); }
+  await req("SetCurrentProgramScene", { sceneName: d.scene });
+  return true;
+}
+function startList(){
+  const list = [];
+  if (sel.tiktok && cfg.destinos.tiktok.enabled && !tt.live) list.push("TikTok");
+  if (sel.obs && !S.streaming) list.push(NAME[sel.obs]);
+  return list;
+}
+$("#bStart").onclick = () => {
+  const list = startList();
+  if (!list.length) return toast("Marca al menos un destino arriba");
+  const problems = [];
+  if (list.includes("TikTok") && !tt.open) problems.push("abre TikTok LIVE Studio");
+  if (sel.obs && list.includes(NAME[sel.obs])) {
+    if (!destOk(sel.obs)) problems.push(`configura ${NAME[sel.obs]} en ⚙ Ajustes`);
+    else if (!obsUp) problems.push("abre OBS");
+    else if (!hasKey(sel.obs)) problems.push(`pon tu clave de ${NAME[sel.obs]} en OBS → Ajustes → Emisión`);
+  }
+  if (problems.length) return toast("Antes: " + problems.join(" y "));
+  twoTap("start", $("#bStart"), "¿Salir EN VIVO en " + list.join(" + ") + "? Toca otra vez", async () => {
+    if (sel.obs && list.includes(NAME[sel.obs])) {
+      if (!(await goObs(sel.obs))) toast("No pude cambiar el perfil de OBS");
+      else { const r = await req("StartStream"); toast(ok(r) ? "OBS: conectando…" : "OBS no pudo iniciar. Revisa la clave."); }
+    }
+    if (list.includes("TikTok")) { const r = await api("/api/tiktok/start"); if (r) toast(r.msg); }
+    setTimeout(tick, 2500);
+  });
+};
+$("#bStop").onclick = () => {
+  if (!S.streaming && !tt.live) return toast("No estás en vivo");
+  twoTap("stop", $("#bStop"), "¿Terminar todo? Toca otra vez", async () => {
+    if (S.streaming) await req("StopStream");
+    if (tt.live) { const r = await api("/api/tiktok/stop"); if (r) toast(r.msg); }
+    setTimeout(tick, 2500);
+  });
+};
+$("#bRec").onclick = () => {
+  if (!obsUp) return toast("Abre OBS primero");
+  if (!S.recording) req("StartRecord").then(tick);
+  else twoTap("rec", $("#bRec"), "¿Detener grabación?", () => req("StopRecord").then(tick));
+};
+
+// ---------- controles ----------
+const VIDEO = () => [
+  { key: "camera", label: "Cámara", sub: "tu cara" },
+  { key: "game", label: "Juego", sub: "capturadora / pantalla" },
+  { key: "background", label: "Fondo detrás de ti", sub: "tapa tu cuarto", filter: true },
+  { key: "frame", label: "Marco", sub: "overlay con tu nombre" },
+].filter(v => cfg.sources[v.key]);
+const AUDIO = () => [{ key: "mic", label: "Micrófono" }, { key: "game", label: "Audio del juego" }].filter(a => cfg.audio[a.key]);
+
+function build(){
+  $("#title").textContent = cfg.title || "Panel Stream"; document.title = cfg.title || "Panel Stream";
+  $("#videoList").innerHTML = VIDEO().map(v => `<div class="tog" id="tv-${v.key}"><div><div class="n">${v.label}</div><div class="s">${v.sub}</div></div><button class="sw" id="v-${v.key}"></button></div>`).join("") || '<p class="help">Elige tus fuentes en ⚙ Ajustes.</p>';
+  $("#audioList").innerHTML = AUDIO().map(a => `<div class="tog"><div><div class="n">${a.label}</div><div class="s">${esc(cfg.audio[a.key])}</div></div><button class="sw" id="a-${a.key}"></button></div><div class="vol"><input type="range" min="0" max="100" id="vol-${a.key}"><span id="volt-${a.key}">--</span></div>`).join("") || '<p class="help">Elige tu audio en ⚙ Ajustes.</p>';
+  VIDEO().forEach(v => $("#v-" + v.key).onclick = () => toggleItem(v));
+  AUDIO().forEach(a => {
+    $("#a-" + a.key).onclick = async () => { await req("ToggleInputMute", { inputName: cfg.audio[a.key] }); tick(); };
+    const r = $("#vol-" + a.key);
+    r.oninput = () => { $("#volt-" + a.key).textContent = r.value + "%"; req("SetInputVolume", { inputName: cfg.audio[a.key], inputVolumeMul: Math.pow(r.value / 100, 2) }); };
+  });
+  $("#qBrb").hidden = !cfg.brbScene;
+}
+async function itemId(scene, name){ const r = await req("GetSceneItemId", { sceneName: scene, sourceName: name }); return ok(r) ? r.responseData.sceneItemId : null; }
+async function setItem(scene, name, on){ const id = await itemId(scene, name); if (id == null) return false; await req("SetSceneItemEnabled", { sceneName: scene, sceneItemId: id, sceneItemEnabled: on }); return true; }
+async function getItem(scene, name){ const id = await itemId(scene, name); if (id == null) return null; const r = await req("GetSceneItemEnabled", { sceneName: scene, sceneItemId: id }); return ok(r) ? r.responseData.sceneItemEnabled : null; }
+async function toggleItem(v){
+  if (!S.scene) return;
+  const cur = await getItem(S.scene, cfg.sources[v.key]);
+  if (cur == null) return toast(`"${v.label}" no está en la escena ${S.scene}`);
+  await setItem(S.scene, cfg.sources[v.key], !cur);
+  if (v.filter && cfg.bgFilter && cfg.sources.camera) await req("SetSourceFilterEnabled", { sourceName: cfg.sources.camera, filterName: cfg.bgFilter, filterEnabled: !cur });
+  toast(`${v.label}: ${!cur ? "encendido" : "apagado"}`); tick();
+}
+let priv = JSON.parse(localStorage.getItem("priv") || "null");
+$("#qPriv").onclick = async () => {
+  if (!obsUp || !S.scene) return toast("Abre OBS primero");
+  if (!priv) {
+    priv = { scene: S.scene, cam: cfg.sources.camera ? await getItem(S.scene, cfg.sources.camera) : null, mic: null };
+    if (cfg.audio.mic) { const m = await req("GetInputMute", { inputName: cfg.audio.mic }); priv.mic = ok(m) ? m.responseData.inputMuted : null; await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: true }); }
+    if (cfg.sources.camera) await setItem(S.scene, cfg.sources.camera, false);
+    toast("Privacidad: cámara oculta y micrófono silenciado");
+  } else {
+    if (cfg.sources.camera && priv.cam !== false) await setItem(priv.scene, cfg.sources.camera, true);
+    if (cfg.audio.mic && priv.mic === false) await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: false });
+    priv = null; toast("Privacidad desactivada");
+  }
+  localStorage.setItem("priv", JSON.stringify(priv)); tick();
+};
+$("#qBrb").onclick = async () => {
+  if (!obsUp || !cfg.brbScene) return;
+  if (S.scene !== cfg.brbScene) { localStorage.setItem("brbFrom", S.scene); await req("SetCurrentProgramScene", { sceneName: cfg.brbScene }); toast("Pausa activada"); }
+  else { await req("SetCurrentProgramScene", { sceneName: localStorage.getItem("brbFrom") || (sel.obs ? D[sel.obs]().scene : S.scene) }); toast("De vuelta"); }
+  tick();
+};
+
+// ---------- ajustes ----------
+async function openCfg(){
+  if (!obsUp) return toast("Abre OBS para configurar");
+  const [pl, sl, il] = await Promise.all([req("GetProfileList"), req("GetSceneList"), req("GetInputList")]);
+  const profs = ok(pl) ? pl.responseData.profiles : [];
+  const scenes = ok(sl) ? sl.responseData.scenes.map(s => s.sceneName).reverse() : [];
+  const inputs = ok(il) ? il.responseData.inputs : [];
+  const items = (await Promise.all(scenes.map(s => req("GetSceneItemList", { sceneName: s })))).flatMap(r => ok(r) ? r.responseData.sceneItems.map(i => i.sourceName) : []);
+  const srcNames = [...new Set([...inputs.map(i => i.inputName), ...items])].filter(n => !scenes.includes(n));
+  const audNames = inputs.filter(i => /audio|input_capture|output_capture/i.test(i.inputKind)).map(i => i.inputName);
+  const opt = (list, v) => `<option value="">— ninguno —</option>` + list.map(n => `<option value="${esc(n)}" ${n === v ? "selected" : ""}>${esc(n)}</option>`).join("");
+  $("#fTitle").value = cfg.title || "";
+  $("#fTwP").innerHTML = opt(profs, cfg.destinos.twitch.profile); $("#fTwS").innerHTML = opt(scenes, cfg.destinos.twitch.scene);
+  $("#fKiP").innerHTML = opt(profs, cfg.destinos.kick.profile); $("#fKiS").innerHTML = opt(scenes, cfg.destinos.kick.scene);
+  $("#fTT").value = cfg.destinos.tiktok.enabled ? "1" : "0";
+  $("#fCam").innerHTML = opt(srcNames, cfg.sources.camera); $("#fGame").innerHTML = opt(srcNames, cfg.sources.game);
+  $("#fBg").innerHTML = opt(srcNames, cfg.sources.background); $("#fFrame").innerHTML = opt(srcNames, cfg.sources.frame);
+  $("#fBrb").innerHTML = opt(scenes, cfg.brbScene);
+  const aud = audNames.length ? audNames : srcNames;
+  $("#fMic").innerHTML = opt(aud, cfg.audio.mic); $("#fGA").innerHTML = opt(aud, cfg.audio.game);
+  const loadFilters = async () => { const c = $("#fCam").value; const r = c ? await req("GetSourceFilterList", { sourceName: c }) : null; $("#fFil").innerHTML = opt(ok(r) ? r.responseData.filters.map(f => f.filterName) : [], cfg.bgFilter); };
+  $("#fCam").onchange = loadFilters; await loadFilters();
+  $("#dlg").showModal();
+}
+$("#btnCfg").onclick = openCfg;
+$("#cfgCancel").onclick = () => $("#dlg").close();
+$("#cfgSave").onclick = async () => {
+  const n = await api("/api/config/set", {
+    title: $("#fTitle").value.trim() || "Panel Stream",
+    destinos: { twitch: { profile: $("#fTwP").value, scene: $("#fTwS").value }, kick: { profile: $("#fKiP").value, scene: $("#fKiS").value }, tiktok: { enabled: $("#fTT").value === "1" } },
+    sources: { camera: $("#fCam").value, game: $("#fGame").value, background: $("#fBg").value, frame: $("#fFrame").value },
+    bgFilter: $("#fFil").value, audio: { mic: $("#fMic").value, game: $("#fGA").value }, brbScene: $("#fBrb").value,
+  });
+  if (n) { cfg = n; build(); toast("Ajustes guardados"); }
+  $("#dlg").close(); tick();
+};
+
+// ---------- estado ----------
+let lastBytes = null, busy = false;
+async function tick(){
+  if (busy) return; busy = true;
+  try {
+    const [os, ts, pr] = await Promise.all([api("/api/obs/state"), api("/api/tiktok/status"), api("/api/obs/profiles")]);
+    obsUp = !!(os && os.ready); obsRunning = !!(os && os.running); if (ts) tt = ts; if (pr) profiles = pr;
+    if (obsUp) {
+      const [p, sc, st, rec, stats] = await Promise.all([req("GetProfileList"), req("GetCurrentProgramScene"), req("GetStreamStatus"), req("GetRecordStatus"), req("GetStats")]);
+      S.profile = ok(p) ? p.responseData.currentProfileName : null;
+      S.scene = ok(sc) ? sc.responseData.currentProgramSceneName : null;
+      S.streaming = !!(ok(st) && st.responseData.outputActive); S.st = ok(st) ? st.responseData : null;
+      S.recording = !!(ok(rec) && rec.responseData.outputActive); S.rec = ok(rec) ? rec.responseData : null;
+      S.stats = ok(stats) ? stats.responseData : null;
+    } else S = { profile: null, scene: null, streaming: false, recording: false };
+    if (S.streaming && obsDest() && sel.obs !== obsDest()) { sel.obs = obsDest(); saveSel(); }
+    await render();
+  } finally { busy = false; }
+}
+function setDest(id, on, live, dotCls, text){
+  const el = $("#d" + id); el.classList.toggle("on", on); el.classList.toggle("live", live);
+  $("#x" + id).className = "dot " + dotCls; $("#s" + id).innerHTML = text;
+}
+async function render(){
+  if (!cfg) return;
+  const ttOn = cfg.destinos.tiktok.enabled;
+  $("#dTikTok").hidden = !ttOn;
+  setDest("TikTok", sel.tiktok && ttOn, tt.live, tt.live ? "live" : tt.open ? "on" : "",
+    tt.live ? "<b class='bad'>● EN VIVO</b>" : tt.open ? "<span class='good'>Listo</span>" : "<span class='warn'>App cerrada</span> · <u data-open='tt'>abrir</u>");
+  for (const k of ["twitch", "kick"]) {
+    const liveHere = S.streaming && obsDest() === k;
+    let txt, dc = "";
+    if (!destOk(k)) txt = "<span class='warn'>Sin configurar</span> · ⚙ Ajustes";
+    else if (liveHere) { txt = "<b class='bad'>● EN VIVO</b>"; dc = "live"; }
+    else if (!obsRunning) txt = "<span class='warn'>OBS cerrado</span> · <u data-open='obs'>abrir</u>";
+    else if (!hasKey(k)) { txt = "<span class='warn'>Falta tu clave</span> · ponla en OBS → Ajustes → Emisión"; dc = "warn"; }
+    else { txt = "<span class='good'>Listo</span>"; dc = "on"; }
+    setDest(NAME[k], sel.obs === k, liveHere, dc, txt);
+    $("#d" + NAME[k]).style.opacity = S.streaming && !liveHere ? .45 : 1;
+  }
+  document.querySelectorAll("[data-open]").forEach(u => u.onclick = e => { e.stopPropagation(); api(u.dataset.open === "tt" ? "/api/tiktok/open" : "/api/obs/open"); toast("Abriendo…"); });
+  const od = obsDest(), chips = [];
+  if (ttOn) chips.push(`<span class="chip ${tt.live ? "live" : ""}"><span class="dot ${tt.live ? "live" : tt.open ? "on" : ""}"></span>TikTok ${tt.live ? "EN VIVO" : "apagado"}</span>`);
+  chips.push(`<span class="chip ${S.streaming ? "live" : ""}"><span class="dot ${S.streaming ? "live" : obsUp ? "on" : ""}"></span>${S.streaming ? (od ? NAME[od] : "OBS") + " EN VIVO" : "OBS " + (obsUp ? "apagado" : "cerrado")}</span>`);
+  $("#chips").innerHTML = chips.join("");
+  const list = startList();
+  if (!armed.start) $("#bStart").textContent = list.length ? "▶ Iniciar en " + list.join(" + ") : (S.streaming || tt.live ? "● Ya estás en vivo" : "▶ Marca un destino");
+  $("#bStart").disabled = !list.length;
+  if (!armed.stop) $("#bStop").textContent = "■ Terminar todo";
+  $("#bStop").disabled = !(S.streaming || tt.live);
+  $("#noteLag").hidden = !(sel.tiktok && ttOn && sel.obs);
+  const missing = !cfg.configured ? "Primera vez: abre ⚙ Ajustes y elige tus escenas y fuentes." : "";
+  $("#noteCfg").hidden = !missing; $("#noteCfg").textContent = missing;
+  const st = S.st, s = S.stats;
+  $("#hTime").textContent = S.streaming && st ? (st.outputTimecode || "").slice(0, 8) : "--";
+  if (S.streaming && st) {
+    const now = Date.now();
+    if (lastBytes) { const kb = Math.round((st.outputBytes - lastBytes.b) * 8 / (now - lastBytes.t)); $("#hKbps").textContent = kb; $("#hKbps").className = kb < 1500 ? "bad" : kb < 2500 ? "warn" : "good"; }
+    lastBytes = { b: st.outputBytes, t: now };
+    const pct = st.outputTotalFrames ? 100 * st.outputSkippedFrames / st.outputTotalFrames : 0;
+    $("#hDrop").textContent = pct.toFixed(1) + "%"; $("#hDrop").className = pct > 2 || st.outputCongestion > .5 ? "bad" : pct > .5 ? "warn" : "good";
+  } else { lastBytes = null; $("#hKbps").textContent = "--"; $("#hKbps").className = ""; $("#hDrop").textContent = "--"; $("#hDrop").className = ""; }
+  if (s) { $("#hFps").textContent = Math.round(s.activeFps); $("#hFps").className = s.activeFps < 28 ? "bad" : "good"; $("#hCpu").textContent = Math.round(s.cpuUsage) + "%"; $("#hCpu").className = s.cpuUsage > 80 ? "bad" : s.cpuUsage > 55 ? "warn" : "good"; }
+  else { $("#hFps").textContent = "--"; $("#hCpu").textContent = "--"; }
+  $("#hRec").textContent = S.recording && S.rec ? (S.rec.outputTimecode || "").slice(0, 8) : "no";
+  $("#hRec").className = S.recording ? "bad" : "";
+  if (!armed.rec) { $("#bRec").textContent = S.recording ? "■ Detener grabación" : "● Grabar"; $("#bRec").className = "st " + (S.recording ? "stop" : ""); }
+  $("#qPriv").classList.toggle("act", !!priv); $("#qPriv").textContent = priv ? "🙈 Privacidad ACTIVA" : "🙈 Privacidad";
+  $("#qBrb").classList.toggle("act", !!S.scene && S.scene === cfg.brbScene);
+  for (const v of VIDEO()) {
+    const sw = $("#v-" + v.key); if (!sw) continue;
+    const on = obsUp && S.scene ? await getItem(S.scene, cfg.sources[v.key]) : null;
+    $("#tv-" + v.key).classList.toggle("off", on == null); sw.disabled = on == null; sw.className = "sw" + (on ? " on" : "");
+  }
+  for (const a of AUDIO()) {
+    const sw = $("#a-" + a.key); if (!sw) continue;
+    if (!obsUp) { sw.disabled = true; continue; }
+    const [m, vol] = await Promise.all([req("GetInputMute", { inputName: cfg.audio[a.key] }), req("GetInputVolume", { inputName: cfg.audio[a.key] })]);
+    sw.disabled = !ok(m); sw.className = "sw" + (ok(m) && !m.responseData.inputMuted ? " on" : "");
+    const r = $("#vol-" + a.key);
+    if (ok(vol) && document.activeElement !== r) { const p = Math.round(Math.sqrt(vol.responseData.inputVolumeMul) * 100); r.value = p; $("#volt-" + a.key).textContent = p + "%"; }
+  }
+}
+
+// ---------- vista previa ----------
+const live = { tt: null, obs: null };
+function showVid(k, stream){
+  const v = $(k === "tt" ? "#vdTT" : "#vdOBS"), img = $(k === "tt" ? "#pvTT" : "#pvOBS"), e = $(k === "tt" ? "#pvTTe" : "#pvOBSe"), b = $(k === "tt" ? "#hdTT" : "#hdOBS");
+  if (live[k]) live[k].getTracks().forEach(x => x.stop());
+  live[k] = stream;
+  if (stream) { v.srcObject = stream; v.hidden = false; v.play(); img.removeAttribute("src"); e.hidden = true; b.textContent = "■ Video fluido"; b.classList.add("sel"); stream.getVideoTracks()[0].onended = () => showVid(k, null); }
+  else { v.srcObject = null; v.hidden = true; b.textContent = "▶ Video fluido"; b.classList.remove("sel"); }
+}
+$("#hdTT").onclick = async () => {
+  if (live.tt) return showVid("tt", null);
+  toast('Elige la ventana "TikTok LIVE Studio" y dale Compartir');
+  try { showVid("tt", await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, selfBrowserSurface: "exclude" })); } catch { toast("No se compartió la ventana"); }
+};
+$("#hdOBS").onclick = async () => {
+  if (live.obs) { showVid("obs", null); req("StopVirtualCam"); return; }
+  if (!obsUp) return toast("Abre OBS primero");
+  await req("StartVirtualCam"); await sleep(1500);
+  try {
+    let d = await navigator.mediaDevices.enumerateDevices();
+    if (!d.some(x => x.label)) { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(x => x.stop()); d = await navigator.mediaDevices.enumerateDevices(); }
+    const c = d.find(x => x.kind === "videoinput" && /obs virtual/i.test(x.label));
+    if (!c) return toast('No encontré "OBS Virtual Camera". Cierra y abre Chrome.');
+    showVid("obs", await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: c.deviceId }, width: 1920, height: 1080, frameRate: 30 } }));
+  } catch { toast("Chrome necesita permiso de cámara: dale Permitir"); }
+};
+{ const c = $("#cPrev"); c.checked = localStorage.getItem("cPrev") !== "0"; c.onchange = () => localStorage.setItem("cPrev", c.checked ? "1" : "0"); }
+let prevBusy = false;
+async function previews(){
+  if (prevBusy || !$("#cPrev").checked || document.hidden) return; prevBusy = true;
+  try {
+    const [a, b] = await Promise.all([live.tt ? null : api("/api/tiktok/preview"), (!live.obs && obsUp) ? api("/api/obs/preview") : null]);
+    const set = (k, src, msg) => { if (live[k]) return; const img = $(k === "tt" ? "#pvTT" : "#pvOBS"), e = $(k === "tt" ? "#pvTTe" : "#pvOBSe"); if (src) { img.src = src; e.hidden = true; } else { img.removeAttribute("src"); e.hidden = false; e.textContent = msg; } };
+    set("tt", a && a.img, tt.open ? "TikTok LIVE Studio minimizado" : "TikTok LIVE Studio cerrado");
+    set("obs", b && b.img, obsRunning ? "Conectando con OBS…" : "OBS cerrado");
+    $("#pvTTs").textContent = tt.live ? "· EN VIVO" : "";
+    $("#pvOBSs").textContent = (S.scene || "--") + (S.streaming ? " · EN VIVO" : "");
+  } finally { prevBusy = false; }
+}
+
+(async () => {
+  cfg = await api("/api/config/get");
+  if (!cfg) { document.body.innerHTML = "<p style='padding:30px'>El servidor del panel no responde.</p>"; return; }
+  build(); await tick();
+  if (!cfg.configured && obsUp) openCfg();
+  setInterval(tick, 2000); setInterval(previews, 1000); previews();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+// Panel Stream — servidor local: http://127.0.0.1:4466 (solo esta Mac)
+// - Reenvía peticiones a OBS WebSocket (lee la contraseña del config de OBS; nunca la manda al navegador)
+// - Controla TikTok LIVE Studio con el botón "Iniciar LIVE" vía accesibilidad (bin/ax)
+import http from "node:http";
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const HOME = process.env.HOME;
+const PORT = Number(process.env.PANEL_PORT) || 4466;
+const PANEL = `${ROOT}/public/panel.html`;
+const AX = `${ROOT}/bin/ax`;
+const TT = "com.tiktok.livestudio.desktop";
+const OBS_CFG = `${HOME}/Library/Application Support/obs-studio/plugin_config/obs-websocket/config.json`;
+
+// ---------- OBS ----------
+let obs = null, obsReady = false, rid = 0; const pend = {};
+const b64sha = s => crypto.createHash("sha256").update(s).digest("base64");
+function obsConnect() {
+  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(OBS_CFG, "utf8")); } catch {}
+  const ws = new WebSocket(`ws://127.0.0.1:${cfg.server_port || 4455}`);
+  obs = ws; obsReady = false;
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.op === 0) {
+      const d = { rpcVersion: 1, eventSubscriptions: 0 };
+      if (m.d.authentication) d.authentication = b64sha(b64sha((cfg.server_password || "") + m.d.authentication.salt) + m.d.authentication.challenge);
+      ws.send(JSON.stringify({ op: 1, d }));
+    } else if (m.op === 2) obsReady = true;
+    else if (m.op === 7 && pend[m.d.requestId]) { pend[m.d.requestId](m.d); delete pend[m.d.requestId]; }
+  };
+  ws.onclose = () => { obsReady = false; setTimeout(obsConnect, 3000); };
+  ws.onerror = () => {};
+}
+function obsReq(requestType, requestData = {}) {
+  return new Promise(res => {
+    if (!obsReady) return res({ requestStatus: { result: false, comment: "OBS cerrado" } });
+    const id = String(++rid); pend[id] = res;
+    obs.send(JSON.stringify({ op: 6, d: { requestType, requestId: id, requestData } }));
+    setTimeout(() => { if (pend[id]) { delete pend[id]; res({ requestStatus: { result: false, comment: "timeout" } }); } }, 5000);
+  });
+}
+obsConnect();
+
+// ---------- TikTok LIVE Studio ----------
+const run = (cmd, args) => new Promise(r => execFile(cmd, args, { timeout: 20000 }, (e, out) => r(String(out || ""))));
+const ttRunning = async () => (await run("/usr/bin/pgrep", ["-f", "TikTok LIVE Studio.app/Contents/MacOS/TikTok LIVE Studio"])).trim() !== "";
+let ttCache = { t: 0, v: null };
+async function ttStatus() {
+  if (Date.now() - ttCache.t < 4000 && ttCache.v) return ttCache.v;
+  let v;
+  if (!(await ttRunning())) v = { open: false, live: false };
+  else {
+    const out = await run(AX, [TT, "iniciar live"]);
+    const idle = /AXButton => Iniciar LIVE/i.test(out);
+    v = { open: true, live: !idle };
+  }
+  ttCache = { t: Date.now(), v }; return v;
+}
+async function ttStart() {
+  if (!(await ttRunning())) return { ok: false, msg: "Abre TikTok LIVE Studio primero" };
+  const out = await run(AX, [TT, "iniciar live", "press"]);
+  ttCache.t = 0;
+  return { ok: /press: 0/.test(out), msg: /press: 0/.test(out) ? "TikTok: iniciando LIVE" : "No encontré el botón Iniciar LIVE" };
+}
+async function ttStop() {
+  for (const w of ["finalizar live", "terminar live", "finalizar", "terminar"]) {
+    const out = await run(AX, [TT, w, "press"]);
+    if (/press: 0/.test(out)) {
+      await new Promise(r => setTimeout(r, 1200));
+      for (const c of ["finalizar", "terminar", "confirmar"]) { const o2 = await run(AX, [TT, c, "press"]); if (/press: 0/.test(o2)) break; }
+      ttCache.t = 0; return { ok: true, msg: "TikTok: terminando LIVE (revisa la app por si pide confirmar)" };
+    }
+  }
+  return { ok: false, msg: "No encontré el botón para terminar. Termínalo en la app." };
+}
+
+
+// ---------- Vistas previas ----------
+const TMP = `${ROOT}/tmp`; fs.mkdirSync(TMP, { recursive: true });
+let ttPrev = { t: 0, img: null };
+async function ttPreview() {
+  if (Date.now() - ttPrev.t < 1500 && ttPrev.img) return ttPrev;
+  const w = (await run(`${ROOT}/bin/wid`, ["TikTok LIVE Studio"])).trim().split(/\s+/).map(Number);
+  if (w.length < 5 || !w[0]) return { img: null };
+  const [id, , , ww, wh] = w, f = `${TMP}/tt.jpg`, c = `${TMP}/ttc.jpg`;
+  await run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(id), "-t", "jpg", f]);
+  // la vista del teléfono está centrada (columna central de la ventana): ~294x638 pt, arriba en y≈129
+  const sc = 2, pw = 294 * sc, ph = 638 * sc, px = Math.round((ww / 2) * sc - pw / 2), py = 129 * sc;
+  await run("/usr/bin/sips", ["-c", String(ph), String(pw), "--cropOffset", String(py), String(px), f, "--out", c]);
+  await run("/usr/bin/sips", ["-Z", "1000", c]);
+  try { ttPrev = { t: Date.now(), img: "data:image/jpeg;base64," + fs.readFileSync(c).toString("base64") }; } catch { ttPrev = { t: 0, img: null }; }
+  return ttPrev;
+}
+async function obsPreview() {
+  const sc = await obsReq("GetCurrentProgramScene");
+  const name = sc?.responseData?.currentProgramSceneName; if (!name) return { img: null };
+  const r = await obsReq("GetSourceScreenshot", { sourceName: name, imageFormat: "jpg", imageWidth: 1280, imageCompressionQuality: 85 });
+  return { img: r?.responseData?.imageData || null, scene: name };
+}
+
+
+// ---------- Configuración del panel ----------
+const CFG_FILE = `${ROOT}/panel-config.json`;
+const CFG_DEFAULT = {
+  title: "Mi stream",
+  destinos: { twitch: { profile: "", scene: "" }, kick: { profile: "", scene: "" }, tiktok: { enabled: true } },
+  sources: { camera: "", game: "", background: "", frame: "" },
+  bgFilter: "",
+  audio: { mic: "", game: "" },
+  brbScene: "",
+  configured: false,
+};
+const readCfg = () => { try { return { ...CFG_DEFAULT, ...JSON.parse(fs.readFileSync(CFG_FILE, "utf8")) }; } catch { return CFG_DEFAULT; } };
+// Estado de perfiles de OBS sin exponer claves: solo dice si hay clave puesta.
+function profilesStatus() {
+  const dir = `${HOME}/Library/Application Support/obs-studio/basic/profiles`;
+  const out = [];
+  for (const f of (fs.existsSync(dir) ? fs.readdirSync(dir) : [])) {
+    let name = f, hasKey = false, server = "";
+    try { const ini = fs.readFileSync(`${dir}/${f}/basic.ini`, "utf8"); const m = ini.match(/^Name=(.*)$/m); if (m) name = m[1].trim(); } catch {}
+    try { const sv = JSON.parse(fs.readFileSync(`${dir}/${f}/service.json`, "utf8")); hasKey = !!(sv.settings && sv.settings.key); server = (sv.settings && (sv.settings.service || sv.settings.server)) || ""; } catch {}
+    out.push({ name, hasKey, server });
+  }
+  return out;
+}
+const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings", "CallVendorRequest", "Sleep"]);
+
+// ---------- HTTP ----------
+const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
+const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
+http.createServer(async (req, res) => {
+  if (req.headers.host && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host)) return send(res, 403, { error: "solo local" });
+  const u = new URL(req.url, "http://x");
+  if (req.method === "GET" && (u.pathname === "/" || u.pathname === "/index.html")) return send(res, 200, fs.readFileSync(PANEL, "utf8"), "text/html; charset=utf-8");
+  if (req.method !== "POST") return send(res, 404, {});
+  if (req.headers["x-panel"] !== "1") return send(res, 403, {});
+  const b = await body(req);
+  if (u.pathname === "/api/obs") { if (BLOCKED.has(b.requestType)) return send(res, 403, { error: "bloqueado" }); return send(res, 200, await obsReq(b.requestType, b.requestData || {})); }
+  if (u.pathname === "/api/config/get") return send(res, 200, readCfg());
+  if (u.pathname === "/api/config/set") { fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2)); return send(res, 200, readCfg()); }
+  if (u.pathname === "/api/obs/profiles") return send(res, 200, profilesStatus());
+  if (u.pathname === "/api/obs/state") return send(res, 200, { ready: obsReady, running: (await run("/usr/bin/pgrep", ["-x", "OBS"])).trim() !== "" });
+  if (u.pathname === "/api/obs/open") { await run("/usr/bin/open", ["-a", "OBS"]); return send(res, 200, { ok: true }); }
+  if (u.pathname === "/api/obs/preview") return send(res, 200, await obsPreview());
+  if (u.pathname === "/api/tiktok/preview") return send(res, 200, await ttPreview());
+  if (u.pathname === "/api/tiktok/status") return send(res, 200, await ttStatus());
+  if (u.pathname === "/api/tiktok/start") return send(res, 200, await ttStart());
+  if (u.pathname === "/api/tiktok/stop") return send(res, 200, await ttStop());
+  if (u.pathname === "/api/tiktok/open") { await run("/usr/bin/open", ["-a", "TikTok LIVE Studio"]); ttCache.t = 0; return send(res, 200, { ok: true }); }
+  send(res, 404, {});
+}).listen(PORT, "127.0.0.1", () => console.log("Panel en http://127.0.0.1:" + PORT));
