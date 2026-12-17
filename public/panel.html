@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Panel Stream</title>
+<link rel="icon" id="fav" type="image/svg+xml" href="">
 <style>
   :root{--bg:#0e110b;--panel:#171c12;--panel2:#1e2517;--line:#33402a;--olive:#9bb05a;--olive-d:#5d6e34;--text:#e4ebc8;--mute:#8a9470;--red:#e0442f;--amber:#d9b01e;--ok:#7fd36b}
   *{box-sizing:border-box}
@@ -130,6 +131,24 @@
   .tog{padding:8px 12px;margin-bottom:6px}
   .stat{padding:7px}
   .stat b{font-size:22px}
+  .cmd{position:sticky;top:57px;z-index:4;display:flex;align-items:center;gap:10px;padding:8px 16px;background:#11150d;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .onair{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#0b0d08;min-width:210px}
+  .onair b{font-size:20px;color:var(--mute)}
+  .onair #oaTime{font:600 18px "DIN Condensed",Impact,sans-serif;letter-spacing:.05em;color:#fff;margin-left:auto}
+  .onair.live{background:#5a160f;border-color:var(--red);box-shadow:0 0 18px #e0442f55}
+  .onair.live b{color:#fff}
+  .views{display:flex;gap:6px;flex-wrap:wrap}
+  .views span{font-size:13px;padding:5px 9px;border-radius:7px;background:#0b0d08;border:1px solid var(--line)}
+  .views span b{font-size:15px;margin-left:4px}
+  .mic{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .meter{width:120px;height:12px;border-radius:6px;background:#0b0d08;border:1px solid var(--line);overflow:hidden}
+  .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok) 0 70%,var(--amber) 70% 88%,var(--red) 88%);transition:width .08s linear}
+  .big2{padding:9px 14px;font-size:15px;min-width:92px}
+  .big2.off{background:#4a1d17;border-color:var(--red);color:#fff}
+  .big2.on{background:#243a1c;border-color:var(--olive)}
+  .big2.act{background:#4a1d17;border-color:var(--red);color:#fff}
+  @media (max-width:760px){.cmd{top:0;position:relative}.mic{margin-left:0}}
+  .kbd{display:inline-block;font:600 11px monospace;padding:1px 5px;border:1px solid var(--line);border-radius:4px;margin:0 2px}
 </style>
 </head>
 <body>
@@ -140,6 +159,16 @@
   <button class="mini" id="btnCfg" title="Ajustes">⚙ Ajustes</button>
 </header>
 <div class="hz"></div>
+<div class="cmd" id="cmd">
+  <div class="onair" id="onair"><span class="dot" id="oaDot"></span><b id="oaTxt" class="st">FUERA DEL AIRE</b><span id="oaTime"></span></div>
+  <div class="views" id="views" title="Espectadores"></div>
+  <div class="mic">
+    <button class="big2 st" id="bMic" title="Micrófono (M)">🎙 MIC</button>
+    <div class="meter" title="Nivel del micrófono"><i id="mtr"></i></div>
+  </div>
+  <button class="big2 st" id="bCam" title="Cámara (C)">📷 CAM</button>
+  <button class="big2 st" id="bPriv" title="Privacidad (P)">🙈 PRIVACIDAD</button>
+</div>
 
 <main>
   <section id="aDest">
@@ -174,7 +203,7 @@
 
   <section id="aPrev">
     <h2 class="st">Vista previa</h2>
-    <p class="help">"Video fluido" muestra video real a 30 fps. Sin él se ven fotos cada 3 segundos. Apágala si tu Mac va lenta: la vista previa también gasta.</p>
+    <p class="help">Fotos cada 3 s, o "Video fluido" a 30 fps. Apágala si tu Mac va lenta.</p>
     <div class="prevs">
       <div>
         <div class="pl st">TikTok <span id="pvTTs"></span><button class="mini" id="hdTT">▶ Video fluido</button></div>
@@ -190,7 +219,7 @@
 
   <section id="aSalud">
     <h2 class="st">Salud del stream</h2>
-    <p class="help">Verde = bien. Rojo = tu público ve cortes.</p>
+    <p class="help">Rojo = tu público ve cortes.</p>
     <div class="stats">
       <div class="stat"><b id="hTime">--</b><small>En vivo</small></div>
       <div class="stat"><b id="hKbps">--</b><small>kbps</small></div>
@@ -205,21 +234,21 @@
 
   <section id="aCtrl">
     <h2 class="st">Escena</h2>
-    <p class="help">Lo que se ve en Twitch/Kick. TikTok se ajusta en su app.</p>
+    <p class="help">Lo que se ve en Twitch/Kick. Atajos: <span class="kbd">M</span> micrófono · <span class="kbd">C</span> cámara · <span class="kbd">P</span> privacidad</p>
     <div class="quick">
-      <button class="st" id="qPriv">🙈 Privacidad</button>
-      <button class="st" id="qBrb">☕ Pausa</button>
+      <button class="st" id="qBrb">☕ Pausa ("Ya vuelvo")</button>
+      <button class="st" id="qPriv" hidden></button>
     </div>
     <div id="videoList"></div>
   </section>
   <section id="aAudio">
     <h2 class="st">Audio</h2>
-    <p class="help">ON = tu público lo escucha.</p>
+    
     <div id="audioList"></div>
   </section>
   <section id="aChat">
     <h2 class="st">Comentarios</h2>
-    <p class="help">Lo que escribe tu público, en una sola lista. Solo texto: casi no gasta.</p>
+    
     <div class="filters" id="chatFil">
       <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
     </div>
@@ -465,6 +494,7 @@ function setDest(id, on, live, dotCls, text){
 }
 async function render(){
   if (!cfg) return;
+  await readMicCam(); cmdBar();
   const ttOn = cfg.destinos.tiktok.enabled;
   $("#dTikTok").hidden = !ttOn;
   setDest("TikTok", sel.tiktok && ttOn, tt.live, tt.live ? "live" : tt.open ? "on" : "",
@@ -615,12 +645,69 @@ function applyLayout(){
 document.querySelectorAll("#layoutSeg button").forEach(b => b.onclick = () => { layout = b.dataset.l; localStorage.setItem("layout", layout); applyLayout(); });
 addEventListener("resize", applyLayout); applyLayout();
 
+// ---------- barra de mando ----------
+const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n);
+function favicon(live){
+  const c = live ? "#e0442f" : "#7fd36b";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="12" fill="#1e2517" stroke="#9bb05a" stroke-width="4"/><path d="M14 22v-8h8M42 14h8v8M50 42v8h-8M22 50h-8v-8" stroke="#9bb05a" stroke-width="4" fill="none"/><circle cx="32" cy="32" r="11" fill="${c}"/></svg>`;
+  const href = "data:image/svg+xml," + encodeURIComponent(svg);
+  if ($("#fav").getAttribute("href") !== href) $("#fav").setAttribute("href", href);
+}
+function cmdBar(){
+  const liveAny = S.streaming || tt.live;
+  $("#onair").classList.toggle("live", liveAny);
+  $("#oaDot").className = "dot " + (liveAny ? "live" : "");
+  const where = [tt.live && "TikTok", S.streaming && (obsDest() ? NAME[obsDest()] : "OBS")].filter(Boolean);
+  $("#oaTxt").textContent = liveAny ? "EN VIVO · " + where.join(" + ") : "FUERA DEL AIRE";
+  $("#oaTime").textContent = S.streaming && S.st ? (S.st.outputTimecode || "").slice(0, 8) : "";
+  favicon(liveAny);
+  document.title = (liveAny ? "● EN VIVO · " : "") + (cfg.title || "Panel Stream");
+  // mic / cam
+  const bm = $("#bMic"), bc = $("#bCam"), bp = $("#bPriv");
+  bm.disabled = !obsUp || !cfg.audio.mic; bc.disabled = !obsUp || !cfg.sources.camera; bp.disabled = !obsUp;
+  bm.className = "big2 st " + (micMuted === true ? "off" : micMuted === false ? "on" : "");
+  bm.textContent = micMuted ? "🔇 MIC" : "🎙 MIC";
+  bc.className = "big2 st " + (camOn === false ? "off" : camOn ? "on" : "");
+  bc.textContent = camOn === false ? "🚫 CAM" : "📷 CAM";
+  bp.className = "big2 st " + (priv ? "act" : ""); bp.textContent = priv ? "🙈 PRIVACIDAD ON" : "🙈 PRIVACIDAD";
+}
+let micMuted = null, camOn = null;
+async function readMicCam(){
+  micMuted = null; camOn = null;
+  if (!obsUp) return;
+  if (cfg.audio.mic) { const m = await req("GetInputMute", { inputName: cfg.audio.mic }); micMuted = ok(m) ? m.responseData.inputMuted : null; }
+  if (cfg.sources.camera && S.scene) camOn = await getItem(S.scene, cfg.sources.camera);
+}
+async function toggleMic(){ if (!obsUp || !cfg.audio.mic) return; await req("ToggleInputMute", { inputName: cfg.audio.mic }); await readMicCam(); cmdBar(); toast(micMuted ? "Micrófono silenciado" : "Micrófono encendido"); }
+async function toggleCam(){ if (!obsUp || !cfg.sources.camera || !S.scene) return; const v = VIDEO().find(x => x.key === "camera"); await toggleItem(v); await readMicCam(); cmdBar(); }
+$("#bMic").onclick = toggleMic; $("#bCam").onclick = toggleCam; $("#bPriv").onclick = () => $("#qPriv").click();
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || $("#dlg").open) return;
+  const k = e.key.toLowerCase();
+  if (k === "m") toggleMic(); else if (k === "c") toggleCam(); else if (k === "p") $("#qPriv").click();
+});
+// medidor del micrófono (solo mientras la pestaña está visible)
+let mBusy = false;
+setInterval(async () => {
+  if (mBusy || document.hidden || !obsUp || !cfg.audio.mic) { if (!obsUp) $("#mtr").style.width = "0"; return; }
+  mBusy = true;
+  try { const m = await api("/api/meters"); const v = m && m[cfg.audio.mic] || 0; const db = v > 0 ? 20 * Math.log10(v) : -60; $("#mtr").style.width = (micMuted ? 0 : Math.max(0, Math.min(100, (db + 60) / 60 * 100))) + "%"; }
+  finally { mBusy = false; }
+}, 120);
+// espectadores
+async function viewersTick(){
+  const v = await api("/api/viewers"); if (!v) return;
+  const lab = { tiktok: "TikTok", twitch: "Twitch", kick: "Kick" }, out = [];
+  for (const k of ["tiktok", "twitch", "kick"]) if (v[k] != null) out.push(`<span>👁 ${lab[k]}<b>${fmtN(v[k])}</b></span>`);
+  $("#views").innerHTML = out.join("");
+}
+
 (async () => {
   cfg = await api("/api/config/get");
   if (!cfg) { document.body.innerHTML = "<p style='padding:30px'>El servidor del panel no responde.</p>"; return; }
   build(); await tick();
   if (!cfg.configured && obsUp) openCfg();
-  chatFilter(); setInterval(chatPoll, 2000); chatPoll();
+  chatFilter(); setInterval(chatPoll, 2000); chatPoll(); setInterval(viewersTick, 15000); viewersTick();
   setInterval(tick, 2000); setInterval(previews, 3000); prevOff(); previews();
 })();
 </script>

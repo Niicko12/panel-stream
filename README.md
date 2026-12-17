@@ -9,6 +9,7 @@ Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas n
 - **Destinos claros.** Marcas TikTok, Twitch o Kick y un solo botón dice exactamente qué va a iniciar ("Iniciar en TikTok + Kick").
 - **Seguro contra accidentes.** Iniciar y terminar piden dos toques.
 - **Vista previa en vivo** de TikTok (vertical) y OBS (horizontal): fotos cada segundo, o video fluido a 30 fps.
+- **Barra de mando fija:** EN VIVO con tiempo, espectadores por plataforma, medidor del micrófono y botones grandes de MIC, CAM y Privacidad. Atajos: `M` micrófono, `C` cámara, `P` privacidad. El ícono de la pestaña se pone rojo cuando estás en vivo.
 - **Salud del stream:** tiempo en vivo, kbps, caídas de cuadros, FPS y CPU con colores.
 - **Controles rápidos:** cámara, juego, fondo, overlay, micrófono y audio del juego con volumen.
 - **Comentarios en una sola lista:** TikTok y Twitch juntos en texto (gasta casi nada). Kick se muestra con su propia ventanita de chat.

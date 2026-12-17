@@ -17,6 +17,7 @@ const OBS_CFG = `${HOME}/Library/Application Support/obs-studio/plugin_config/ob
 
 // ---------- OBS ----------
 let obs = null, obsReady = false, rid = 0; const pend = {};
+const meters = {}; let metersAt = 0;
 const b64sha = s => crypto.createHash("sha256").update(s).digest("base64");
 function obsConnect() {
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(OBS_CFG, "utf8")); } catch {}
@@ -25,10 +26,14 @@ function obsConnect() {
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.op === 0) {
-      const d = { rpcVersion: 1, eventSubscriptions: 0 };
+      const d = { rpcVersion: 1, eventSubscriptions: 1 << 16 }; // InputVolumeMeters
       if (m.d.authentication) d.authentication = b64sha(b64sha((cfg.server_password || "") + m.d.authentication.salt) + m.d.authentication.challenge);
       ws.send(JSON.stringify({ op: 1, d }));
     } else if (m.op === 2) obsReady = true;
+    else if (m.op === 5 && m.d.eventType === "InputVolumeMeters") {
+      for (const i of m.d.eventData.inputs) { let pk = 0; for (const ch of i.inputLevelsMul || []) pk = Math.max(pk, ch[1] || 0); meters[i.inputName] = pk; }
+      metersAt = Date.now();
+    }
     else if (m.op === 7 && pend[m.d.requestId]) { pend[m.d.requestId](m.d); delete pend[m.d.requestId]; }
   };
   ws.onclose = () => { obsReady = false; setTimeout(obsConnect, 3000); };
@@ -184,6 +189,32 @@ async function tiktokChatPoll() {
 }
 setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);
 
+
+// ---------- Espectadores (datos públicos) ----------
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36";
+const vcache = {};
+async function cached(key, ms, fn) { const c = vcache[key]; if (c && Date.now() - c.t < ms) return c.v; let v = null; try { v = await fn(); } catch {} vcache[key] = { t: Date.now(), v }; return v; }
+async function viewers() {
+  const ch = readCfg().channels || {};
+  const out = {};
+  if (ch.kick) out.kick = await cached("k:" + ch.kick, 20000, async () => {
+    const j = await (await fetch("https://kick.com/api/v2/channels/" + encodeURIComponent(ch.kick), { headers: { "user-agent": UA, accept: "application/json" } })).json();
+    return j.livestream ? (j.livestream.viewer_count ?? 0) : null;
+  });
+  if (ch.twitch) out.twitch = await cached("t:" + ch.twitch, 30000, async () => {
+    const t = (await (await fetch("https://decapi.me/twitch/viewercount/" + encodeURIComponent(ch.twitch))).text()).trim();
+    return /^\d+$/.test(t) ? Number(t) : null;
+  });
+  if (ttWs && ttWs.readyState === 1) out.tiktok = await cached("tt", 10000, () => new Promise(res => {
+    const id = Math.floor(Math.random() * 1e9);
+    const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); const v = m.result?.result?.value; res(v == null ? null : v); } };
+    ttWs.addEventListener("message", h);
+    ttWs.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { returnByValue: true, expression: `(()=>{const e=document.querySelector('[data-e2e="live-people-count"],[data-e2e*="viewer"],[data-e2e*="people"]');if(!e)return null;const t=e.innerText.trim().replace(/,/g,"");const n=parseFloat(t);if(isNaN(n))return null;return /k/i.test(t)?Math.round(n*1000):/m/i.test(t)?Math.round(n*1e6):Math.round(n)})()` } }));
+    setTimeout(() => res(null), 2500);
+  }));
+  return out;
+}
+
 // ---------- HTTP ----------
 const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
 const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
@@ -195,6 +226,8 @@ http.createServer(async (req, res) => {
   if (req.headers["x-panel"] !== "1") return send(res, 403, {});
   const b = await body(req);
   if (u.pathname === "/api/obs") { if (BLOCKED.has(b.requestType)) return send(res, 403, { error: "bloqueado" }); return send(res, 200, await obsReq(b.requestType, b.requestData || {})); }
+  if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
+  if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
   if (u.pathname === "/api/config/get") return send(res, 200, readCfg());
   if (u.pathname === "/api/config/set") { fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2)); return send(res, 200, readCfg()); }
