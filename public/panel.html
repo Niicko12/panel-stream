@@ -139,11 +139,13 @@
   body.lay-v main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(300px,.8fr);grid-template-areas:"dest dest chat" "prev prev chat" "salud ctrl chat" "pub audio chat";align-items:start}
   body.lay-v #aChat{position:sticky;top:76px;height:calc(100vh - 100px);display:flex;flex-direction:column}
   body.lay-v #aChat .chatbox,body.lay-v #aChat .kchat{flex:1;height:auto;min-height:200px}
-  body.lay-h main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"dest dest" "salud salud" "prev prev" "ctrl audio" "chat chat" "pub pub";max-width:1100px;margin:0 auto}
-  body.lay-h .stats{grid-template-columns:repeat(6,1fr)}
-  body.lay-h #aChat .chatbox,body.lay-h #aChat .kchat{height:52vh}
-  body.lay-h .prevs{grid-template-columns:minmax(140px,26%) 1fr}
-  body.lay-h .pbox.v{max-height:46vh;aspect-ratio:auto;height:46vh}
+  body.lay-h main{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(320px,.85fr);grid-template-areas:"dest prev chat" "salud prev chat" "ctrl pub chat" "audio pub chat";align-items:start}
+  body.lay-h #aChat{position:sticky;top:76px;height:calc(100vh - 100px);display:flex;flex-direction:column}
+  body.lay-h #aChat .chatbox,body.lay-h #aChat .kchat{flex:1;height:auto;min-height:200px}
+  body.lay-h .stats{grid-template-columns:repeat(3,1fr)}
+  body.lay-h .prevs{grid-template-columns:minmax(120px,30%) 1fr}
+  body.lay-h .pbox.v{aspect-ratio:auto;height:min(52vh,520px)}
+  body.lay-h .pub.tt{height:min(70vh,700px)}
   @media (max-width:760px){body.lay-h main,body.lay-v main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}body.lay-v #aChat{position:static;height:auto}body .stats{grid-template-columns:repeat(3,1fr)}}
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
