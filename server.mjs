@@ -139,9 +139,10 @@ const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings",
 
 // ---------- Comentarios (TikTok + Twitch, solo lectura) ----------
 const chat = []; let chatId = 0;
-function pushChat(src, user, text) {
+function pushChat(src, user, text, av) {
   text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!text) return;
-  chat.push({ id: ++chatId, src, user: String(user || "").slice(0, 40), text, t: Date.now() });
+  av = /^https:\/\/[a-z0-9.-]+\.(tiktokcdn(-[a-z]+)?\.com|ibyteimg\.com)\//i.test(av || "") ? av : "";
+  chat.push({ id: ++chatId, src, user: String(user || "").slice(0, 40), text, av, t: Date.now() });
   if (chat.length > 200) chat.splice(0, chat.length - 200);
 }
 // Twitch: chat anónimo por IRC (no necesita cuenta)
@@ -161,17 +162,27 @@ function twitchSync() {
   ws.onerror = () => {};
 }
 // TikTok: lee los comentarios de la ventana de chat de TikTok abierta con --remote-debugging-port
-const TT_HOOK = `(()=>{ if (window.__panelq) return "ok"; window.__panelq = [];
-  const box = document.querySelector('[data-e2e="live-chat-container"]') || document.body;
-  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) {
-    if (n.nodeType !== 1) continue;
-    const e2e = (n.getAttribute("data-e2e") || "") + " " + [...n.querySelectorAll("[data-e2e]")].map(x => x.getAttribute("data-e2e")).join(" ");
-    if (!/chat-message/.test(e2e)) continue;
-    const o = n.querySelector('[data-e2e="message-owner-name"]'); const nom = o ? (o.getAttribute("title") || o.innerText) : "";
-    const txt = (n.innerText || "").replace(nom, "").trim();
-    if (txt && window.__panelq.length < 100) window.__panelq.push([nom, txt]);
-  } }).observe(box, { childList: true, subtree: true }); return "hooked"; })()`;
-let ttWs = null;
+// Lee comentarios del chat de TikTok. Solo de TU LIVE (si la ventana está en otro directo, no guarda nada).
+// Nombre: data-e2e="message-owner-name"; texto: su propio bloque (sin las insignias "1", "N.º 3"); foto: primera imagen.
+const ttHook = user => `(()=>{
+  const mine = () => location.pathname.toLowerCase().startsWith("/@" + ${JSON.stringify(String(user || "").toLowerCase())} + "/live");
+  const box = document.querySelector('[data-e2e="live-chat-container"]');
+  if (!box) return "nobox";
+  if (window.__panelq2 && window.__panelBox === box) return "ok";
+  window.__panelq2 = []; window.__panelBox = box;
+  const take = n => {
+    const m = n.matches && n.matches('[data-e2e="chat-message"]') ? n : n.querySelector && n.querySelector('[data-e2e="chat-message"]');
+    if (!m || !mine()) return;
+    const o = m.querySelector('[data-e2e="message-owner-name"]');
+    const nom = o ? (o.getAttribute("title") || o.innerText).trim() : "";
+    const tx = [...m.querySelectorAll("div")].filter(d => !d.closest('[data-e2e="message-owner-name"]') && !d.querySelector('[data-e2e="message-owner-name"]') && !d.closest('[data-e2e="more-action-button"]') && d.innerText.trim()).pop();
+    const txt = tx ? tx.innerText.trim() : "";
+    const img = m.querySelector("img"); const av = img && /^https:/.test(img.src) ? img.src : "";
+    if (txt && window.__panelq2.length < 100) window.__panelq2.push([nom, txt, av]);
+  };
+  new MutationObserver(ms => { for (const x of ms) for (const n of x.addedNodes) if (n.nodeType === 1) take(n); }).observe(box, { childList: true, subtree: true });
+  return "hooked"; })()`;
+let ttWs = null, ttAwaySince = 0;
 async function tiktokChatPoll() {
   const port = readCfg().tiktokCdpPort || 9333;
   try {
@@ -183,9 +194,15 @@ async function tiktokChatPoll() {
       await new Promise((r, j) => { ttWs.onopen = r; ttWs.onerror = j; });
     }
     const ev = expr => new Promise(res => { const id = Math.floor(Math.random() * 1e9); const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); res(m.result?.result?.value); } }; ttWs.addEventListener("message", h); ttWs.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: expr, returnByValue: true } })); setTimeout(() => res(null), 3000); });
-    await ev(TT_HOOK);
-    const q = await ev("(()=>{const q=window.__panelq||[];window.__panelq=[];return JSON.stringify(q)})()");
-    for (const [u, t] of JSON.parse(q || "[]")) pushChat("tiktok", u, t);
+    const user = readCfg().channels?.tiktok;
+    await ev(ttHook(user));
+    const st = JSON.parse(await ev("(()=>{const q=window.__panelq2||[];window.__panelq2=[];return JSON.stringify({q,url:location.href})})()") || "{}");
+    // Si un clic llevó la ventana a otro directo, se regresa sola a tu LIVE a los 10 s.
+    if (st.url && awayFromLive(st.url)) {
+      if (!ttAwaySince) ttAwaySince = Date.now();
+      else if (Date.now() - ttAwaySince > 10000 && user) { ttAwaySince = 0; ttWs.send(JSON.stringify({ id: 1, method: "Page.navigate", params: { url: `https://www.tiktok.com/@${encodeURIComponent(user)}/live` } })); }
+    } else ttAwaySince = 0;
+    for (const [u, t, av] of st.q || []) pushChat("tiktok", u, t, av);
   } catch { try { ttWs && ttWs.close(); } catch {} ttWs = null; }
 }
 setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);

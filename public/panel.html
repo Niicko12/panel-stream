@@ -113,6 +113,7 @@
   .msg[hidden]{display:none}
   @keyframes msgIn{from{opacity:0;transform:translateY(4px)}}
   .msg .av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 sans-serif;color:#fff}
+  .msg img.av{object-fit:cover;background:#333}
   .msg .mb{min-width:0;flex:1}
   .msg .u{font-weight:700;margin-right:6px}
   .msg .tx{color:#f1f1f1}
@@ -709,7 +710,8 @@ async function chatPoll(){
     const d = document.createElement("div"); d.className = "msg"; d.dataset.src = m.src; d.hidden = chatF !== "all" && chatF !== m.src;
     d.className = "msg " + m.src;
     const tag = `<span class="src ${m.src}">${m.src === "tiktok" ? "TikTok" : m.src === "twitch" ? "Twitch" : "Kick"}</span>`;
-    d.innerHTML = `<span class="av" style="background:${userColor(m.user)}">${esc((m.user || "?").trim().charAt(0).toUpperCase())}</span>`
+    const ini = esc([...(m.user || "?").trim()][0] || "?");
+    d.innerHTML = (m.av ? `<img class="av" src="${esc(m.av)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;av&quot; style=&quot;background:${userColor(m.user)}&quot;>${ini}</span>'">` : `<span class="av" style="background:${userColor(m.user)}">${ini}</span>`)
       + `<div class="mb"><span class="u" style="${m.src === "twitch" ? "color:" + userColor(m.user, 70) : ""}">${esc(m.user)} ${tag}</span><span class="tx">${esc(m.text)}</span></div>`;
     box.appendChild(d);
   }
