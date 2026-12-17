@@ -466,8 +466,10 @@ $("#qPriv").onclick = async () => {
     if (cfg.audio.mic && !pv.micDevice && priv.mic === false) await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: false });
   }
   const r = await api("/api/privacy", { on: turnOn });
-  if (!turnOn) priv = null;
+  const ttFail = !turnOn && r && r.tiktok && !r.tiktok.ok;
+  if (!turnOn && !ttFail) priv = null;  // si TikTok no regresó, Privacidad sigue activa para reintentar
   localStorage.setItem("priv", JSON.stringify(priv));
+  if (ttFail) { tick(); return toast("TikTok sigue en Privacidad: " + (r.tiktok.error || "no cambió") + ". Toca otra vez."); }
   const parts = [];
   if (obsUp) parts.push("OBS");
   if (r && r.tiktok) parts.push(r.tiktok.ok ? "TikTok" : "TikTok (no se pudo cambiar la escena)");

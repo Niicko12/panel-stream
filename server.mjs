@@ -316,22 +316,39 @@ async function ttCam(off) {
   if (!off && isOff) { let back = ""; try { back = JSON.parse(fs.readFileSync(CAM_FILE, "utf8")).back; } catch {} if (!back) return { ok: false, error: "no sé a qué escena regresar" }; const r = await ttSet(back); return { ...r, camOff: !r.ok }; }
   return { ok: true, camOff: isOff };
 }
+// Escena "normal" de TikTok a la que volver: la guardada; si no, la de CAM; si no, la primera que no sea Privacidad ni la gemela sin cámara.
+async function ttHomeScene(pv, saved) {
+  const skip = [pv.tiktokScene, pv.tiktokNoCamScene].map(norm);
+  if (saved && !skip.includes(norm(saved))) return saved;
+  try { const b = JSON.parse(fs.readFileSync(CAM_FILE, "utf8")).back; if (b && !skip.includes(norm(b))) return b; } catch {}
+  const l = await runJson("ttscene", ["list"]);
+  return (l?.scenes || []).find(x => !skip.includes(norm(x))) || "";
+}
 async function privacy(on) {
   const pv = readCfg().privacy || {}, out = { tiktok: null, mic: null };
   if (on) {
     const st = { at: Date.now() };
     if (pv.tiktokScene && await ttRunning()) {
-      const cur = await runJson("ttscene", ["current"]);
-      st.ttScene = cur?.current || "";
+      let cur = "";
+      for (let i = 0; i < 3 && !cur; i++) cur = (await runJson("ttscene", ["current"]))?.current || "";
+      if (norm(cur) !== norm(pv.tiktokScene)) st.ttScene = cur;
       out.tiktok = await ttSet(pv.tiktokScene);
     }
     if (pv.micDevice) { const m = await micStatus(); st.micWasMuted = !!m?.muted; out.mic = await micSet(true); }
     fs.writeFileSync(PRIV_FILE, JSON.stringify(st));
   } else {
     const st = privState() || {};
-    if (st.ttScene && await ttRunning()) out.tiktok = await ttSet(st.ttScene);
+    if (pv.tiktokScene && await ttRunning()) {
+      const cur = (await runJson("ttscene", ["current"]))?.current || "";
+      // Solo regresa si sigue en la escena de Privacidad (si ya la cambiaste a mano, no se toca).
+      if (!cur || norm(cur) === norm(pv.tiktokScene)) {
+        const back = await ttHomeScene(pv, st.ttScene);
+        out.tiktok = back ? await ttSet(back) : { ok: false, error: "no sé a qué escena regresar" };
+        if (back && !out.tiktok.ok) out.tiktok = await ttSet(back);  // un reintento
+      } else out.tiktok = { ok: true, scene: cur };
+    }
     if (pv.micDevice && !st.micWasMuted) out.mic = await micSet(false);
-    try { fs.unlinkSync(PRIV_FILE); } catch {}
+    if (!out.tiktok || out.tiktok.ok) { try { fs.unlinkSync(PRIV_FILE); } catch {} }
   }
   ttCache.t = 0;
   return out;
