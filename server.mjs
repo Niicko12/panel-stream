@@ -117,6 +117,7 @@ const CFG_DEFAULT = {
   audio: { mic: "", game: "" },
   brbScene: "",
   channels: { tiktok: "", twitch: "", kick: "" },
+  privacy: { tiktokScene: "", micDevice: "" },
   tiktokCdpPort: 9333,
   configured: false,
 };
@@ -215,6 +216,42 @@ async function viewers() {
   return out;
 }
 
+
+// ---------- Privacidad para TikTok (escena) y micrófono a nivel de macOS ----------
+const BIN = `${ROOT}/bin`;
+const runJson = async (cmd, args) => { try { return JSON.parse((await run(`${BIN}/${cmd}`, args)).trim().split("\n").pop()); } catch { return null; } };
+const PRIV_FILE = `${HOME}/.panel-stream-privacy.json`;
+const privState = () => { try { return JSON.parse(fs.readFileSync(PRIV_FILE, "utf8")); } catch { return null; } };
+async function micStatus() { const d = readCfg().privacy?.micDevice; return d ? await runJson("mic", [d, "status"]) : null; }
+async function micSet(mute) { const d = readCfg().privacy?.micDevice; return d ? await runJson("mic", [d, mute ? "mute" : "unmute"]) : null; }
+const norm = x => String(x || "").normalize("NFC").toLowerCase();
+async function ttSet(name) {
+  const r = await runJson("ttscene", ["set", name]);
+  if (!r || !r.ok) return { ok: false, error: r?.error || "falló" };
+  for (let i = 0; i < 8; i++) { await new Promise(z => setTimeout(z, 500)); const c = await runJson("ttscene", ["current"]); if (c && norm(c.current) === norm(r.pressed)) return { ok: true, scene: c.current }; }
+  return { ok: false, error: "no cambió" };
+}
+async function privacy(on) {
+  const pv = readCfg().privacy || {}, out = { tiktok: null, mic: null };
+  if (on) {
+    const st = { at: Date.now() };
+    if (pv.tiktokScene && await ttRunning()) {
+      const cur = await runJson("ttscene", ["current"]);
+      st.ttScene = cur?.current || "";
+      out.tiktok = await ttSet(pv.tiktokScene);
+    }
+    if (pv.micDevice) { const m = await micStatus(); st.micWasMuted = !!m?.muted; out.mic = await micSet(true); }
+    fs.writeFileSync(PRIV_FILE, JSON.stringify(st));
+  } else {
+    const st = privState() || {};
+    if (st.ttScene && await ttRunning()) out.tiktok = await ttSet(st.ttScene);
+    if (pv.micDevice && !st.micWasMuted) out.mic = await micSet(false);
+    try { fs.unlinkSync(PRIV_FILE); } catch {}
+  }
+  ttCache.t = 0;
+  return out;
+}
+
 // ---------- HTTP ----------
 const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
 const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
@@ -226,6 +263,9 @@ http.createServer(async (req, res) => {
   if (req.headers["x-panel"] !== "1") return send(res, 403, {});
   const b = await body(req);
   if (u.pathname === "/api/obs") { if (BLOCKED.has(b.requestType)) return send(res, 403, { error: "bloqueado" }); return send(res, 200, await obsReq(b.requestType, b.requestData || {})); }
+  if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
+  if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
+  if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }

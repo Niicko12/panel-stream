@@ -288,6 +288,9 @@
   <h3 class="st">Audio</h3>
   <div class="fld"><label>Micrófono</label><select id="fMic"></select></div>
   <div class="fld"><label>Audio del juego</label><select id="fGA"></select></div>
+  <h3 class="st">Privacidad</h3>
+  <div class="fld"><label>Escena de TikTok sin cámara<small>a la que cambia Privacidad en LIVE Studio</small></label><select id="fPrTT"></select></div>
+  <div class="fld"><label>Micrófono (nombre en macOS)<small>se silencia para todas las apps; vacío = solo OBS</small></label><input type="text" id="fPrMic" placeholder="ej. Micrófono USB"></div>
   <h3 class="st">Tus canales<small style="display:block;color:var(--mute);font-size:11px;text-transform:none;letter-spacing:0">para comentarios y "Así te ve tu público"</small></h3>
   <div class="fld"><label>Usuario de TikTok<small>sin @</small></label><input type="text" id="fChTT"></div>
   <div class="fld"><label>Canal de Twitch</label><input type="text" id="fChTw"></div>
@@ -410,18 +413,29 @@ async function toggleItem(v){
 }
 let priv = JSON.parse(localStorage.getItem("priv") || "null");
 $("#qPriv").onclick = async () => {
-  if (!obsUp || !S.scene) return toast("Abre OBS primero");
-  if (!priv) {
-    priv = { scene: S.scene, cam: cfg.sources.camera ? await getItem(S.scene, cfg.sources.camera) : null, mic: null };
-    if (cfg.audio.mic) { const m = await req("GetInputMute", { inputName: cfg.audio.mic }); priv.mic = ok(m) ? m.responseData.inputMuted : null; await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: true }); }
-    if (cfg.sources.camera) await setItem(S.scene, cfg.sources.camera, false);
-    toast("Privacidad: cámara oculta y micrófono silenciado");
-  } else {
-    if (cfg.sources.camera && priv.cam !== false) await setItem(priv.scene, cfg.sources.camera, true);
-    if (cfg.audio.mic && priv.mic === false) await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: false });
-    priv = null; toast("Privacidad desactivada");
+  const pv = cfg.privacy || {};
+  if (!obsUp && !pv.tiktokScene && !pv.micDevice) return toast("Configura Privacidad en ⚙ Ajustes");
+  const turnOn = !priv;
+  toast(turnOn ? "Activando privacidad…" : "Quitando privacidad…");
+  if (turnOn) {
+    priv = { scene: S.scene, cam: null, mic: null };
+    if (obsUp && S.scene) {
+      if (cfg.sources.camera) { priv.cam = await getItem(S.scene, cfg.sources.camera); await setItem(S.scene, cfg.sources.camera, false); }
+      if (cfg.audio.mic && !pv.micDevice) { const m = await req("GetInputMute", { inputName: cfg.audio.mic }); priv.mic = ok(m) ? m.responseData.inputMuted : null; await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: true }); }
+    }
+  } else if (obsUp && priv) {
+    if (cfg.sources.camera && priv.cam !== false && priv.scene) await setItem(priv.scene, cfg.sources.camera, true);
+    if (cfg.audio.mic && !pv.micDevice && priv.mic === false) await req("SetInputMute", { inputName: cfg.audio.mic, inputMuted: false });
   }
-  localStorage.setItem("priv", JSON.stringify(priv)); tick();
+  const r = await api("/api/privacy", { on: turnOn });
+  if (!turnOn) priv = null;
+  localStorage.setItem("priv", JSON.stringify(priv));
+  const parts = [];
+  if (obsUp) parts.push("OBS");
+  if (r && r.tiktok) parts.push(r.tiktok.ok ? "TikTok" : "TikTok (no se pudo cambiar la escena)");
+  if (r && r.mic) parts.push(r.mic.ok ? "micrófono" : "micrófono (no conectado)");
+  toast((turnOn ? "Privacidad ON: " : "Privacidad OFF: ") + (parts.join(", ") || "nada que cambiar"));
+  tick();
 };
 $("#qBrb").onclick = async () => {
   if (!obsUp || !cfg.brbScene) return;
@@ -442,6 +456,10 @@ async function openCfg(){
   const audNames = inputs.filter(i => /audio|input_capture|output_capture/i.test(i.inputKind)).map(i => i.inputName);
   const opt = (list, v) => `<option value="">— ninguno —</option>` + list.map(n => `<option value="${esc(n)}" ${n === v ? "selected" : ""}>${esc(n)}</option>`).join("");
   $("#fTitle").value = cfg.title || "";
+  const pv = cfg.privacy || {};
+  const tts = await api("/api/tiktok/scenes");
+  $("#fPrTT").innerHTML = opt((tts && tts.scenes) || (pv.tiktokScene ? [pv.tiktokScene] : []), pv.tiktokScene);
+  $("#fPrMic").value = pv.micDevice || "";
   const ch = cfg.channels || {}; $("#fChTT").value = ch.tiktok || ""; $("#fChTw").value = ch.twitch || ""; $("#fChKi").value = ch.kick || "";
   $("#fTwP").innerHTML = opt(profs, cfg.destinos.twitch.profile); $("#fTwS").innerHTML = opt(scenes, cfg.destinos.twitch.scene);
   $("#fKiP").innerHTML = opt(profs, cfg.destinos.kick.profile); $("#fKiS").innerHTML = opt(scenes, cfg.destinos.kick.scene);
@@ -463,6 +481,7 @@ $("#cfgSave").onclick = async () => {
     destinos: { twitch: { profile: $("#fTwP").value, scene: $("#fTwS").value }, kick: { profile: $("#fKiP").value, scene: $("#fKiS").value }, tiktok: { enabled: $("#fTT").value === "1" } },
     sources: { camera: $("#fCam").value, game: $("#fGame").value, background: $("#fBg").value, frame: $("#fFrame").value },
     bgFilter: $("#fFil").value, audio: { mic: $("#fMic").value, game: $("#fGA").value }, brbScene: $("#fBrb").value,
+    privacy: { tiktokScene: $("#fPrTT").value, micDevice: $("#fPrMic").value.trim() },
     channels: { tiktok: $("#fChTT").value.trim().replace(/^@/, ""), twitch: $("#fChTw").value.trim().replace(/^#/, ""), kick: $("#fChKi").value.trim() },
   });
   if (n) { cfg = n; build(); chatFilter(); toast("Ajustes guardados"); }
@@ -664,7 +683,7 @@ function cmdBar(){
   document.title = (liveAny ? "● EN VIVO · " : "") + (cfg.title || "Panel Stream");
   // mic / cam
   const bm = $("#bMic"), bc = $("#bCam"), bp = $("#bPriv");
-  bm.disabled = !obsUp || !cfg.audio.mic; bc.disabled = !obsUp || !cfg.sources.camera; bp.disabled = !obsUp;
+  bm.disabled = !(cfg.privacy && cfg.privacy.micDevice) && (!obsUp || !cfg.audio.mic); bc.disabled = !obsUp || !cfg.sources.camera; bp.disabled = !obsUp && !(cfg.privacy && (cfg.privacy.tiktokScene || cfg.privacy.micDevice));
   bm.className = "big2 st " + (micMuted === true ? "off" : micMuted === false ? "on" : "");
   bm.textContent = micMuted ? "🔇 MIC" : "🎙 MIC";
   bc.className = "big2 st " + (camOn === false ? "off" : camOn ? "on" : "");
@@ -672,13 +691,23 @@ function cmdBar(){
   bp.className = "big2 st " + (priv ? "act" : ""); bp.textContent = priv ? "🙈 PRIVACIDAD ON" : "🙈 PRIVACIDAD";
 }
 let micMuted = null, camOn = null;
+let sysMicAt = 0, sysMic = null;
 async function readMicCam(){
   micMuted = null; camOn = null;
+  if (cfg.privacy && cfg.privacy.micDevice) {
+    if (Date.now() - sysMicAt > 4000) { sysMicAt = Date.now(); const m = await api("/api/mic"); sysMic = m && m.ok ? m.muted : null; }
+    micMuted = sysMic;
+    if (!obsUp) return;
+    if (cfg.sources.camera && S.scene) camOn = await getItem(S.scene, cfg.sources.camera);
+    return;
+  }
   if (!obsUp) return;
   if (cfg.audio.mic) { const m = await req("GetInputMute", { inputName: cfg.audio.mic }); micMuted = ok(m) ? m.responseData.inputMuted : null; }
   if (cfg.sources.camera && S.scene) camOn = await getItem(S.scene, cfg.sources.camera);
 }
-async function toggleMic(){ if (!obsUp || !cfg.audio.mic) return; await req("ToggleInputMute", { inputName: cfg.audio.mic }); await readMicCam(); cmdBar(); toast(micMuted ? "Micrófono silenciado" : "Micrófono encendido"); }
+async function toggleMic(){
+  if (cfg.privacy && cfg.privacy.micDevice) { const r = await api("/api/mic", { mute: !micMuted }); sysMicAt = 0; if (!r || !r.ok) return toast("No encontré el micrófono \"" + cfg.privacy.micDevice + "\" (¿está conectado?)"); await readMicCam(); cmdBar(); return toast(micMuted ? "Micrófono silenciado (TikTok y OBS)" : "Micrófono encendido"); }
+  if (!obsUp || !cfg.audio.mic) return; await req("ToggleInputMute", { inputName: cfg.audio.mic }); await readMicCam(); cmdBar(); toast(micMuted ? "Micrófono silenciado" : "Micrófono encendido"); }
 async function toggleCam(){ if (!obsUp || !cfg.sources.camera || !S.scene) return; const v = VIDEO().find(x => x.key === "camera"); await toggleItem(v); await readMicCam(); cmdBar(); }
 $("#bMic").onclick = toggleMic; $("#bCam").onclick = toggleCam; $("#bPriv").onclick = () => $("#qPriv").click();
 addEventListener("keydown", e => {

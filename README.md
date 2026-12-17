@@ -14,7 +14,7 @@ Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas n
 - **Controles rápidos:** cámara, juego, fondo, overlay, micrófono y audio del juego con volumen.
 - **Comentarios en una sola lista:** TikTok y Twitch juntos en texto (gasta casi nada). Kick se muestra con su propia ventanita de chat.
 - **Así te ve tu público:** el reproductor real de Twitch o Kick dentro del panel, con el mismo retraso que la gente. Carga solo cuando lo pides. TikTok se abre en una ventana aparte.
-- **Privacidad:** un toque oculta la cámara y silencia el micrófono.
+- **Privacidad en todas partes:** un toque oculta la cámara en OBS, cambia TikTok LIVE Studio a una escena sin cámara (por ejemplo "Vacía") y silencia tu micrófono a nivel de macOS, así deja de oírse en TikTok y en OBS. Otro toque lo regresa todo como estaba. Se configura en ⚙ Ajustes → Privacidad.
 - **Pausa:** cambia a tu escena de "Ya vuelvo" y regresa.
 - **Monitor vertical u horizontal:** el diseño se acomoda solo (Auto) o eliges Vertical / Horizontal arriba a la derecha.
 - **Configurable:** el asistente de ⚙ Ajustes lee tus escenas, fuentes y perfiles de OBS. Nada está fijo en el código.
@@ -68,6 +68,8 @@ Para quitar el fondo detrás de ti solo en la cámara, usa [obs-backgroundremova
 | Página del panel | `public/panel.html` |
 | Pulsar botones de TikTok LIVE Studio por accesibilidad | `helpers/ax.swift` |
 | Ubicar la ventana de TikTok LIVE Studio para la vista previa | `helpers/wid.swift` |
+| Cambiar la escena de TikTok LIVE Studio | `helpers/ttscene.swift` |
+| Silenciar un micrófono para todas las apps | `helpers/mic.swift` |
 | Tus ajustes (se crea solo, no se sube a git) | `panel-config.json` |
 
 El servidor solo escucha en `127.0.0.1` y rechaza peticiones con otro `Host`, así que otras páginas web no pueden controlarlo.

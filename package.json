@@ -6,7 +6,7 @@
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "mkdir -p bin && swiftc -O helpers/ax.swift -o bin/ax && swiftc -O helpers/wid.swift -o bin/wid",
+    "build": "mkdir -p bin && for h in ax wid mic ttscene; do swiftc -O helpers/$h.swift -o bin/$h || exit 1; done",
     "start": "node server.mjs"
   }
 }
