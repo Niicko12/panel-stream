@@ -210,17 +210,6 @@ async function ttFrame() {
   if (!shot?.data) return { ok: false, error: "sin imagen" };
   return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, view: { x: b.x - info.sx, y: b.y - info.sy, w: b.w, h: b.h }, away: awayFromLive(info.url) };
 }
-// Pestaña TikTok de Comentarios: imagen del chat real de la página de TikTok (igual que en la app).
-async function ttChatFrame() {
-  if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
-  if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const e=document.querySelector('[data-e2e="public-screen-container"],[data-e2e="live-chat-container"]');if(!e)return null;const b=e.getBoundingClientRect();return b.width>50&&b.height>50?{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height,sx:scrollX,sy:scrollY,url:location.href}:null})()` });
-  const b = r?.result?.value;
-  if (!b) return { ok: false, error: "sin chat" };
-  const scale = Math.min(2, 1600 / b.h);
-  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
-  return shot?.data ? { ok: true, img: "data:image/jpeg;base64," + shot.data, view: { x: b.x - b.sx, y: b.y - b.sy, w: b.w, h: b.h }, away: awayFromLive(b.url) } : { ok: false, error: "sin imagen" };
-}
 // Clics, rueda y texto desde el panel hacia la ventana real de TikTok (coordenadas de la página).
 const awayFromLive = url => { const u = readCfg().channels?.tiktok; return !!u && !String(url || "").toLowerCase().includes(`/@${u.toLowerCase()}/live`); };
 async function ttInput(b) {
@@ -345,7 +334,6 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
-  if (u.pathname === "/api/tiktok/chatframe") return send(res, 200, await ttChatFrame());
   if (u.pathname === "/api/tiktok/frame") return send(res, 200, await ttFrame());
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
