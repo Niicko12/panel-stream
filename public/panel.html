@@ -139,7 +139,7 @@
 
   <section class="c8">
     <h2 class="st">2 · Lo que ve tu público</h2>
-    <p class="help">"Video fluido" muestra video real a 30 fps. Sin él se ven fotos cada segundo (gasta menos).</p>
+    <p class="help">"Video fluido" muestra video real a 30 fps. Sin él se ven fotos cada 3 segundos. Apágala si tu Mac va lenta: la vista previa también gasta.</p>
     <div class="prevs">
       <div>
         <div class="pl st">TikTok <span id="pvTTs"></span><button class="mini" id="hdTT">▶ Video fluido</button></div>
@@ -491,7 +491,7 @@ $("#hdOBS").onclick = async () => {
     showVid("obs", await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: c.deviceId }, width: 1920, height: 1080, frameRate: 30 } }));
   } catch { toast("Chrome necesita permiso de cámara: dale Permitir"); }
 };
-{ const c = $("#cPrev"); c.checked = localStorage.getItem("cPrev") !== "0"; c.onchange = () => localStorage.setItem("cPrev", c.checked ? "1" : "0"); }
+{ const c = $("#cPrev"); c.checked = localStorage.getItem("cPrev") === "1"; c.onchange = () => localStorage.setItem("cPrev", c.checked ? "1" : "0"); }
 let prevBusy = false;
 async function previews(){
   if (prevBusy || !$("#cPrev").checked || document.hidden) return; prevBusy = true;
@@ -510,7 +510,7 @@ async function previews(){
   if (!cfg) { document.body.innerHTML = "<p style='padding:30px'>El servidor del panel no responde.</p>"; return; }
   build(); await tick();
   if (!cfg.configured && obsUp) openCfg();
-  setInterval(tick, 2000); setInterval(previews, 1000); previews();
+  setInterval(tick, 2000); setInterval(previews, 3000); previews();
 })();
 </script>
 </body>
