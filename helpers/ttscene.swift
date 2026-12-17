@@ -18,13 +18,25 @@ func snapshot() -> [AXUIElement] { var l: [AXUIElement] = []; all(root, 0, &l); 
 func texts(_ e: AXUIElement) -> String { var l: [AXUIElement] = []; all(e, 0, &l); return l.filter { (a($0, "AXRole") as? String) == "AXStaticText" }.map(txt).joined(separator: " ") }
 func esc(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
 
+// ¿Está dentro de una fila de la lista desplegada? (si la lista está abierta, sus textos
+// quedan antes de los "..." y se confundían con el selector: tocar "cerrar" elegía una escena).
+func inItem(_ e: AXUIElement) -> Bool {
+  var cur: AXUIElement? = e
+  for _ in 0..<12 {
+    guard let c = cur else { return false }
+    if cls(c).contains("scene-item") { return true }
+    guard let p = a(c, "AXParent") else { return false }
+    cur = (p as! AXUIElement)
+  }
+  return false
+}
 // El texto de la escena actual está justo antes del botón "sceneMoreActionButton" (los "...").
 func trigger() -> (AXUIElement, String)? {
   let l = snapshot()
   guard let more = l.firstIndex(where: { cls($0).contains("sceneMoreActionButton") }) else { return nil }
   var i = more - 1
   while i >= 0 {
-    if (a(l[i], "AXRole") as? String) == "AXStaticText", !txt(l[i]).isEmpty { return (l[i], txt(l[i])) }
+    if (a(l[i], "AXRole") as? String) == "AXStaticText", !txt(l[i]).isEmpty, !inItem(l[i]) { return (l[i], txt(l[i])) }
     i -= 1
   }
   return nil
@@ -50,7 +62,8 @@ func closeMenu() {
 }
 
 let cmd = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "current"
-if items().count > 0 { closeMenu() }  // por si quedó abierta
+// "current" solo lee: nunca toca la app (el panel lo consulta cada pocos segundos).
+if cmd != "current", items().count > 0 { closeMenu() }  // por si quedó abierta
 guard let (trig, cur) = trigger() else { print("{\"ok\":false,\"error\":\"no encontré el selector de escenas\"}"); exit(1) }
 if cmd == "current" { print("{\"ok\":true,\"current\":\"\(esc(cur))\"}"); exit(0) }
 

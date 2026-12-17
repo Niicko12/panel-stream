@@ -190,6 +190,25 @@ async function tiktokChatPoll() {
 }
 setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);
 
+// "Así te ve tu público" en TikTok: foto del reproductor real de la ventana de chat (CDP), sin abrir otra página.
+const cdp = (method, params = {}) => new Promise(res => {
+  if (!ttWs || ttWs.readyState !== 1) return res(null);
+  const id = Math.floor(Math.random() * 1e9);
+  const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); res(m.result || null); } };
+  ttWs.addEventListener("message", h); ttWs.send(JSON.stringify({ id, method, params })); setTimeout(() => { ttWs && ttWs.removeEventListener("message", h); res(null); }, 4000);
+});
+async function ttFrame() {
+  if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
+  if (!ttWs || ttWs.readyState !== 1) return { ok: false, error: "nochat" };
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const v=[...document.querySelectorAll("video")].map(v=>[v,v.getBoundingClientRect()]).filter(([v,b])=>b.width>50&&b.height>50).sort((a,b)=>b[1].width*b[1].height-a[1].width*a[1].height)[0];if(!v)return null;const b=v[1];return{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height,live:!v[0].paused}})()` });
+  const b = r?.result?.value;
+  if (!b) return { ok: false, error: "offline" };
+  const scale = Math.min(1, 540 / b.h);
+  const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 70, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
+  if (!shot?.data) return { ok: false, error: "sin imagen" };
+  return { ok: true, img: "data:image/jpeg;base64," + shot.data, w: b.w, h: b.h };
+}
+
 
 // ---------- Espectadores (datos públicos) ----------
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36";
@@ -280,6 +299,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
   if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
+  if (u.pathname === "/api/tiktok/frame") return send(res, 200, await ttFrame());
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());

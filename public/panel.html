@@ -112,6 +112,7 @@
   .pub{position:relative;aspect-ratio:16/9;background:#000;border:2px solid var(--olive-d);border-radius:8px;overflow:hidden;margin-top:8px}
   .pub iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   .pub .pe{position:absolute}
+  .pub img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
   .kchat{height:360px;width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#0b0d08}
   /* ---- diseños ---- */
   main{display:grid;gap:14px;padding:14px 16px 30px;max-width:none}
@@ -266,9 +267,9 @@
     <h2 class="st">Así te ve tu público</h2>
     <p class="help">El reproductor real, con el retraso que tiene la gente (5 a 10 s). Carga solo cuando lo pides.</p>
     <div class="row">
-      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok ↗</button><button class="st" id="pubOff">Cerrar</button>
+      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok</button><button class="st" id="pubOff">Cerrar</button>
     </div>
-    <div class="pub"><span class="pe" id="pubMsg">Elige una plataforma. Si no estás en vivo, se verá "fuera de línea".</span><iframe id="pubFrame" hidden allow="autoplay; fullscreen" title="Reproductor"></iframe></div>
+    <div class="pub"><span class="pe" id="pubMsg">Elige una plataforma. Si no estás en vivo, se verá "fuera de línea".</span><iframe id="pubFrame" hidden allow="autoplay; fullscreen" title="Reproductor"></iframe><img id="pubImg" hidden alt="TikTok en vivo"></div>
   </section>
 </main>
 
@@ -662,14 +663,32 @@ async function chatPoll(){
   if (atBottom && r.items.length) box.scrollTop = box.scrollHeight;
 }
 // ---------- así te ve tu público ----------
+let pubTimer = null;
 function pub(url, msg){
   const f = $("#pubFrame");
+  clearInterval(pubTimer); pubTimer = null; $("#pubImg").hidden = true; $("#pubImg").removeAttribute("src");
   if (url) { f.src = url; f.hidden = false; $("#pubMsg").hidden = true; }
   else { f.removeAttribute("src"); f.hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = msg || "Elige una plataforma."; }
 }
 $("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?channel=" + encodeURIComponent(chan("twitch")) + "&parent=" + location.hostname + "&muted=true") : pub(null, "Pon tu canal de Twitch en ⚙ Ajustes.");
 $("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
-$("#pubTT").onclick = () => chan("tiktok") ? window.open("https://www.tiktok.com/@" + encodeURIComponent(chan("tiktok")) + "/live", "tiktoklive", "width=480,height=860") : toast("Pon tu usuario de TikTok en ⚙ Ajustes");
+// TikTok no deja meter su reproductor en otra página: se muestran fotos del reproductor real
+// que ya está abierto en la ventana de chat (mismo retraso que tu público).
+$("#pubTT").onclick = () => {
+  if (!chan("tiktok")) return pub(null, "Pon tu usuario de TikTok en ⚙ Ajustes.");
+  pub(null, "Conectando con TikTok…");
+  let busy = false;
+  const tick = async () => {
+    if (busy || document.hidden) return; busy = true;
+    try {
+      const r = await api("/api/tiktok/frame", {});
+      if (!pubTimer) return;
+      if (r && r.ok) { $("#pubImg").src = r.img; $("#pubImg").hidden = false; $("#pubMsg").hidden = true; }
+      else { $("#pubImg").hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = r && r.error === "nochat" ? "Abre la ventana de chat de TikTok (Iniciar Stream) para ver tu LIVE aquí." : "TikTok: no estás en vivo (o el LIVE aún no carga)."; }
+    } finally { busy = false; }
+  };
+  pubTimer = setInterval(tick, 800); tick();
+};
 $("#pubOff").onclick = () => pub(null, "Reproductor cerrado.");
 
 // ---------- diseño (auto / vertical / horizontal) ----------
