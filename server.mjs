@@ -313,6 +313,7 @@ async function embOpen1(which, w, h) {
   // La página completa necesita ~960 px de ancho: se dibuja más grande y se escala al recuadro. El chat solo, tal cual.
   // El chat solo: TikTok lo esconde si la página es angosta; se dibuja a 1000 px y se amplía con zoom (--pz) para que se lea grande.
   const k = Math.max(1, (which === "live" ? 960 : 1000) / w), vw = Math.round(w * k), vh = Math.round(h * k);
+  e.key = Math.round(w) + "x" + Math.round(h);  // tamaño del recuadro que pidió el panel (si otro lo cambia, el panel se reajusta)
   if (e.w !== vw || e.h !== vh) {
     e.w = vw; e.h = vh;
     if (which === "chat") {
@@ -488,7 +489,7 @@ http.createServer(async (req, res) => {
   if (u.pathname.startsWith("/api/tiktok/embed")) {
     const which = b.which === "chat" ? "chat" : "live", e = embOf(which);
     if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(which), { ok: true }) : await embOpen(which, b.w, b.h));
-    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: awayFromLive(e.url), off: (e.offN || 0) >= 3 } : { ok: false }); }
+    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: !/^about:/.test(e.url || "about:") && awayFromLive(e.url), off: (e.offN || 0) >= 3, key: e.key || "" } : { ok: false }); }
     if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(which, b));
   }
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));

@@ -54,6 +54,10 @@
   .group{font-size:12px;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:8px 10px 10px;grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .group>.gl{grid-column:1/-1}
   @media (max-width:800px){.group{grid-column:span 1;grid-template-columns:1fr}}
+  /* Se adapta al ancho de su propio recuadro (cualquier pantalla y diseño), no solo al de la ventana. */
+  #aDest{container-type:inline-size}.dest{min-width:0}
+  @container (max-width:620px){.dests{grid-template-columns:1fr}.group{grid-column:span 1}}
+  @container (max-width:360px){.group{grid-template-columns:1fr}}
   .note{font-size:13px;padding:8px 10px;border-radius:8px;margin-top:10px;background:#2b2710;border:1px solid #5a5020;color:#e9d98a}
   .note[hidden]{display:none}
   .prevs{display:grid;grid-template-columns:minmax(170px,280px) 1fr;gap:14px;align-items:start}
@@ -108,7 +112,6 @@
   .ttoff{position:absolute;left:10px;right:10px;bottom:70px;z-index:3;padding:10px 12px;border-radius:8px;background:rgba(20,26,14,.94);border:1px solid #9bb05a;color:#e6efc9;font:600 13px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none}
   .ttchat[hidden]{display:none}.ttchat:focus{border-color:#c9dc8a}
   .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer}
-  .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
   .msg{display:flex;gap:10px;align-items:flex-start;padding:7px 2px;word-wrap:break-word;font-size:15px;line-height:1.35;animation:msgIn .18s ease-out}
   .msg[hidden]{display:none}
   @keyframes msgIn{from{opacity:0;transform:translateY(4px)}}
@@ -126,9 +129,9 @@
   .src{display:inline-block;font:700 10px/16px sans-serif;padding:0 5px;border-radius:4px;margin-right:6px;vertical-align:1px;color:#111}
   .src.tiktok{background:#25f4ee}.src.twitch{background:#a970ff}.src.kick{background:#53fc18}
   .filters{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-  .chathead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .vozbtns{display:flex;gap:6px}
-  .vbtn{font:600 12px/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#1a2013;color:var(--mute);cursor:pointer}
+  .chathead{display:flex;align-items:center;justify-content:space-between;gap:6px 8px;flex-wrap:wrap}
+  .vozbtns{display:flex;gap:6px;flex-wrap:wrap}
+  .vbtn{white-space:nowrap;font:600 12px/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#1a2013;color:var(--mute);cursor:pointer}
   .vbtn.on{background:#9bb05a;color:#0b0e08;border-color:#9bb05a}
   .filters button{padding:4px 10px;font-size:12px}
   .pub{position:relative;aspect-ratio:16/9;background:#000;border:2px solid var(--olive-d);border-radius:8px;overflow:hidden;margin-top:8px}
@@ -759,7 +762,7 @@ function ttEmbed(which, box, img, msg){
         if (!E.size) await fit();
         const r = await api("/api/tiktok/embed/frame", { which });
         if (!E.timer) return;
-        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); }
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); if (r.key && E.size && r.key !== E.size) E.size = ""; }
       } finally { E.busy = false; }
     }, 70);
   };
@@ -774,7 +777,8 @@ function ttEmbed(which, box, img, msg){
     api("/api/tiktok/embed/input", e.key.length === 1 ? { which, kind: "text", text: e.key } : { which, kind: "key", key: e.key });
   });
   box.addEventListener("paste", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, kind: "text", text: e.clipboardData.getData("text") }); });
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (E.timer) { E.size = ""; fit(); } }, 400); });
+  // Se reajusta cuando cambia el tamaño del recuadro (ventana, Vertical/Horizontal, pantalla de otro usuario).
+  let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (E.timer) E.size = ""; }, 300); }).observe(box);
   return E;
 }
 const embLive = ttEmbed("live", $(".pub"), $("#pubImg"), $("#pubMsg"));
