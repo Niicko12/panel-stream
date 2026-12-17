@@ -479,7 +479,7 @@ async function privacy(on) {
 const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
 const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
 http.createServer(async (req, res) => {
-  if (req.headers.host && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host)) return send(res, 403, { error: "solo local" });
+  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || "")) return send(res, 403, { error: "solo local" });
   const u = new URL(req.url, "http://x");
   if (req.method === "GET" && (u.pathname === "/" || u.pathname === "/index.html")) return send(res, 200, fs.readFileSync(PANEL, "utf8"), "text/html; charset=utf-8");
   if (req.method !== "POST") return send(res, 404, {});
@@ -508,7 +508,12 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
   if (u.pathname === "/api/config/get") return send(res, 200, readCfg());
-  if (u.pathname === "/api/config/set") { fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2)); return send(res, 200, readCfg()); }
+  if (u.pathname === "/api/config/set") {
+    // Nombres de canal: solo letras, números, punto, guion y guion bajo (van dentro de URLs y del código de la página de TikTok).
+    if (b.channels && typeof b.channels === "object") for (const k of Object.keys(b.channels)) b.channels[k] = String(b.channels[k] || "").trim().replace(/^@/, "").replace(/[^\w.\-]/g, "").slice(0, 40);
+    if (b.tiktokCdpPort != null) b.tiktokCdpPort = Math.min(65535, Math.max(1024, Number(b.tiktokCdpPort) || 9333));
+    fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2), { mode: 0o600 }); return send(res, 200, readCfg());
+  }
   if (u.pathname === "/api/obs/profiles") return send(res, 200, profilesStatus());
   if (u.pathname === "/api/obs/state") return send(res, 200, { ready: obsReady, running: (await run("/usr/bin/pgrep", ["-x", "OBS"])).trim() !== "" });
   if (u.pathname === "/api/apps/quit") {
