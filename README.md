@@ -11,6 +11,8 @@ Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas n
 - **Vista previa en vivo** de TikTok (vertical) y OBS (horizontal): fotos cada segundo, o video fluido a 30 fps.
 - **Salud del stream:** tiempo en vivo, kbps, caídas de cuadros, FPS y CPU con colores.
 - **Controles rápidos:** cámara, juego, fondo, overlay, micrófono y audio del juego con volumen.
+- **Comentarios en una sola lista:** TikTok y Twitch juntos en texto (gasta casi nada). Kick se muestra con su propia ventanita de chat.
+- **Así te ve tu público:** el reproductor real de Twitch o Kick dentro del panel, con el mismo retraso que la gente. Carga solo cuando lo pides. TikTok se abre en una ventana aparte.
 - **Privacidad:** un toque oculta la cámara y silencia el micrófono.
 - **Pausa:** cambia a tu escena de "Ya vuelvo" y regresa.
 - **Configurable:** el asistente de ⚙ Ajustes lee tus escenas, fuentes y perfiles de OBS. Nada está fijo en el código.
@@ -34,7 +36,12 @@ npm start        # abre http://127.0.0.1:4466
 
 1. En OBS: **Herramientas → Ajustes del servidor WebSocket → Activar servidor WebSocket**. El panel lee la contraseña solo, desde la configuración de OBS.
 2. Abre `http://127.0.0.1:4466` y entra a **⚙ Ajustes**. Elige el perfil y la escena de Twitch y Kick, tu cámara, juego, micrófono y demás.
-3. Para controlar TikTok LIVE Studio, macOS pedirá permiso de **Accesibilidad** para Terminal (o la app desde donde corras `npm start`). Para la vista previa de TikTok pedirá **Grabación de pantalla**.
+3. Pon tus canales (TikTok, Twitch, Kick) en **⚙ Ajustes → Tus canales**.
+4. Para los comentarios de TikTok, abre tu LIVE en Chrome con depuración remota (el panel lo lee en el puerto 9333 por defecto, cambiable en `panel-config.json` → `tiktokCdpPort`):
+   ```bash
+   open -na "Google Chrome" --args --user-data-dir="$HOME/Library/Application Support/ChatTikTok" --remote-debugging-port=9333 --app=https://www.tiktok.com/@TU_USUARIO/live
+   ```
+5. Para controlar TikTok LIVE Studio, macOS pedirá permiso de **Accesibilidad** para Terminal (o la app desde donde corras `npm start`). Para la vista previa de TikTok pedirá **Grabación de pantalla**.
 
 ## Cómo organizar OBS
 

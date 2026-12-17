@@ -96,6 +96,17 @@
   select,input[type=text]{font:inherit;width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#0b0d08;color:var(--text)}
   #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222a19;border:1px solid var(--olive);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;max-width:90vw}
   #toast.show{opacity:1}
+  .chatbox{height:360px;overflow-y:auto;background:#0b0d08;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+  .msg{padding:4px 0;border-bottom:1px solid #1a2013;word-wrap:break-word}
+  .msg .u{font-weight:700;margin-right:6px}
+  .src{display:inline-block;font:700 10px/16px sans-serif;padding:0 5px;border-radius:4px;margin-right:6px;vertical-align:1px;color:#111}
+  .src.tiktok{background:#25f4ee}.src.twitch{background:#a970ff}.src.kick{background:#53fc18}
+  .filters{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .filters button{padding:4px 10px;font-size:12px}
+  .pub{position:relative;aspect-ratio:16/9;background:#000;border:2px solid var(--olive-d);border-radius:8px;overflow:hidden;margin-top:8px}
+  .pub iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .pub .pe{position:absolute}
+  .kchat{height:360px;width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#0b0d08}
 </style>
 </head>
 <body>
@@ -182,6 +193,24 @@
     <p class="help">ON = tu público lo escucha.</p>
     <div id="audioList"></div>
   </section>
+  <section class="c6">
+    <h2 class="st">6 · Comentarios</h2>
+    <p class="help">Lo que escribe tu público, en una sola lista. Solo texto: casi no gasta.</p>
+    <div class="filters" id="chatFil">
+      <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
+    </div>
+    <div class="chatbox" id="chatBox"><div class="help" id="chatEmpty">Esperando comentarios…</div></div>
+    <iframe class="kchat" id="kChat" hidden title="Chat de Kick"></iframe>
+    <p class="help" id="chatNote" style="margin:8px 0 0"></p>
+  </section>
+  <section class="c6">
+    <h2 class="st">7 · Así te ve tu público</h2>
+    <p class="help">El reproductor real, con el retraso que tiene la gente (5 a 10 s). Carga solo cuando lo pides.</p>
+    <div class="row">
+      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok ↗</button><button class="st" id="pubOff">Cerrar</button>
+    </div>
+    <div class="pub"><span class="pe" id="pubMsg">Elige una plataforma. Si no estás en vivo, se verá "fuera de línea".</span><iframe id="pubFrame" hidden allow="autoplay; fullscreen" title="Reproductor"></iframe></div>
+  </section>
 </main>
 
 <dialog id="dlg"><div class="dlg">
@@ -206,6 +235,10 @@
   <h3 class="st">Audio</h3>
   <div class="fld"><label>Micrófono</label><select id="fMic"></select></div>
   <div class="fld"><label>Audio del juego</label><select id="fGA"></select></div>
+  <h3 class="st">Tus canales<small style="display:block;color:var(--mute);font-size:11px;text-transform:none;letter-spacing:0">para comentarios y "Así te ve tu público"</small></h3>
+  <div class="fld"><label>Usuario de TikTok<small>sin @</small></label><input type="text" id="fChTT"></div>
+  <div class="fld"><label>Canal de Twitch</label><input type="text" id="fChTw"></div>
+  <div class="fld"><label>Canal de Kick</label><input type="text" id="fChKi"></div>
   <p class="help" style="margin-top:14px">¿Twitch y Kick a la vez? OBS solo no puede. Hace falta un complemento de multistream como "obs-multi-rtmp", y en una laptop puede dar lag.</p>
   <div class="row" style="margin-top:14px"><button id="cfgCancel">Cancelar</button><button class="go st" id="cfgSave">Guardar</button></div>
 </div></dialog>
@@ -356,6 +389,7 @@ async function openCfg(){
   const audNames = inputs.filter(i => /audio|input_capture|output_capture/i.test(i.inputKind)).map(i => i.inputName);
   const opt = (list, v) => `<option value="">— ninguno —</option>` + list.map(n => `<option value="${esc(n)}" ${n === v ? "selected" : ""}>${esc(n)}</option>`).join("");
   $("#fTitle").value = cfg.title || "";
+  const ch = cfg.channels || {}; $("#fChTT").value = ch.tiktok || ""; $("#fChTw").value = ch.twitch || ""; $("#fChKi").value = ch.kick || "";
   $("#fTwP").innerHTML = opt(profs, cfg.destinos.twitch.profile); $("#fTwS").innerHTML = opt(scenes, cfg.destinos.twitch.scene);
   $("#fKiP").innerHTML = opt(profs, cfg.destinos.kick.profile); $("#fKiS").innerHTML = opt(scenes, cfg.destinos.kick.scene);
   $("#fTT").value = cfg.destinos.tiktok.enabled ? "1" : "0";
@@ -376,8 +410,9 @@ $("#cfgSave").onclick = async () => {
     destinos: { twitch: { profile: $("#fTwP").value, scene: $("#fTwS").value }, kick: { profile: $("#fKiP").value, scene: $("#fKiS").value }, tiktok: { enabled: $("#fTT").value === "1" } },
     sources: { camera: $("#fCam").value, game: $("#fGame").value, background: $("#fBg").value, frame: $("#fFrame").value },
     bgFilter: $("#fFil").value, audio: { mic: $("#fMic").value, game: $("#fGA").value }, brbScene: $("#fBrb").value,
+    channels: { tiktok: $("#fChTT").value.trim().replace(/^@/, ""), twitch: $("#fChTw").value.trim().replace(/^#/, ""), kick: $("#fChKi").value.trim() },
   });
-  if (n) { cfg = n; build(); toast("Ajustes guardados"); }
+  if (n) { cfg = n; build(); chatFilter(); toast("Ajustes guardados"); }
   $("#dlg").close(); tick();
 };
 
@@ -506,11 +541,52 @@ async function previews(){
   } finally { prevBusy = false; }
 }
 
+// ---------- comentarios ----------
+let chatSince = 0, chatF = localStorage.getItem("chatF") || "all";
+const chan = k => ((cfg && cfg.channels) || {})[k] || "";
+function chatFilter(){
+  document.querySelectorAll("#chatFil button").forEach(b => b.classList.toggle("sel", b.dataset.f === chatF));
+  const kick = chatF === "kick";
+  $("#chatBox").hidden = kick; $("#kChat").hidden = !kick;
+  if (kick) { if (chan("kick")) { const u = "https://kick.com/popout/" + encodeURIComponent(chan("kick")) + "/chat"; if ($("#kChat").src !== u) $("#kChat").src = u; } else { $("#kChat").hidden = true; $("#chatBox").hidden = false; } }
+  else $("#kChat").removeAttribute("src");
+  document.querySelectorAll("#chatBox .msg").forEach(m => m.hidden = chatF !== "all" && m.dataset.src !== chatF);
+  const n = [];
+  if (!chan("tiktok")) n.push("TikTok"); if (!chan("twitch")) n.push("Twitch"); if (!chan("kick")) n.push("Kick");
+  $("#chatNote").textContent = (kick && chan("kick") ? "El chat de Kick se muestra con su propia ventanita. " : "") + (n.length ? "Pon tu canal de " + n.join(", ") + " en ⚙ Ajustes para ver esos comentarios." : "TikTok necesita la ventana de chat abierta (iniciar.sh la abre).");
+}
+document.querySelectorAll("#chatFil button").forEach(b => b.onclick = () => { chatF = b.dataset.f; localStorage.setItem("chatF", chatF); chatFilter(); });
+async function chatPoll(){
+  const r = await api("/api/chat", { since: chatSince }); if (!r) return;
+  if (r.last < chatSince) chatSince = 0;
+  const box = $("#chatBox"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  for (const m of r.items) {
+    chatSince = Math.max(chatSince, m.id);
+    $("#chatEmpty") && $("#chatEmpty").remove();
+    const d = document.createElement("div"); d.className = "msg"; d.dataset.src = m.src; d.hidden = chatF !== "all" && chatF !== m.src;
+    d.innerHTML = `<span class="src ${m.src}">${m.src === "tiktok" ? "TT" : m.src === "twitch" ? "TW" : "K"}</span><span class="u">${esc(m.user)}</span>${esc(m.text)}`;
+    box.appendChild(d);
+  }
+  while (box.children.length > 150) box.firstChild.remove();
+  if (atBottom && r.items.length) box.scrollTop = box.scrollHeight;
+}
+// ---------- así te ve tu público ----------
+function pub(url, msg){
+  const f = $("#pubFrame");
+  if (url) { f.src = url; f.hidden = false; $("#pubMsg").hidden = true; }
+  else { f.removeAttribute("src"); f.hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = msg || "Elige una plataforma."; }
+}
+$("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?channel=" + encodeURIComponent(chan("twitch")) + "&parent=" + location.hostname + "&muted=true") : pub(null, "Pon tu canal de Twitch en ⚙ Ajustes.");
+$("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
+$("#pubTT").onclick = () => chan("tiktok") ? window.open("https://www.tiktok.com/@" + encodeURIComponent(chan("tiktok")) + "/live", "tiktoklive", "width=480,height=860") : toast("Pon tu usuario de TikTok en ⚙ Ajustes");
+$("#pubOff").onclick = () => pub(null, "Reproductor cerrado.");
+
 (async () => {
   cfg = await api("/api/config/get");
   if (!cfg) { document.body.innerHTML = "<p style='padding:30px'>El servidor del panel no responde.</p>"; return; }
   build(); await tick();
   if (!cfg.configured && obsUp) openCfg();
+  chatFilter(); setInterval(chatPoll, 2000); chatPoll();
   setInterval(tick, 2000); setInterval(previews, 3000); prevOff(); previews();
 })();
 </script>

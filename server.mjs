@@ -111,6 +111,8 @@ const CFG_DEFAULT = {
   bgFilter: "",
   audio: { mic: "", game: "" },
   brbScene: "",
+  channels: { tiktok: "", twitch: "", kick: "" },
+  tiktokCdpPort: 9333,
   configured: false,
 };
 const readCfg = () => { try { return { ...CFG_DEFAULT, ...JSON.parse(fs.readFileSync(CFG_FILE, "utf8")) }; } catch { return CFG_DEFAULT; } };
@@ -128,6 +130,60 @@ function profilesStatus() {
 }
 const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings", "CallVendorRequest", "Sleep"]);
 
+
+// ---------- Comentarios (TikTok + Twitch, solo lectura) ----------
+const chat = []; let chatId = 0;
+function pushChat(src, user, text) {
+  text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!text) return;
+  chat.push({ id: ++chatId, src, user: String(user || "").slice(0, 40), text, t: Date.now() });
+  if (chat.length > 200) chat.splice(0, chat.length - 200);
+}
+// Twitch: chat anónimo por IRC (no necesita cuenta)
+let tw = null, twChan = "";
+function twitchSync() {
+  const want = (readCfg().channels?.twitch || "").toLowerCase().replace(/^#/, "").trim();
+  if (want === twChan && tw) return;
+  try { tw && tw.close(); } catch {}
+  tw = null; twChan = want; if (!want) return;
+  const ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443"); tw = ws;
+  ws.onopen = () => { ws.send("CAP REQ :twitch.tv/tags"); ws.send("PASS SCHMOOPIIE"); ws.send("NICK justinfan" + Math.floor(Math.random() * 1e6)); ws.send("JOIN #" + want); };
+  ws.onmessage = e => { for (const l of String(e.data).split("\r\n")) {
+    if (l.startsWith("PING")) ws.send("PONG :tmi.twitch.tv");
+    const m = l.match(/display-name=([^;]*).* PRIVMSG #\S+ :(.*)$/); if (m) pushChat("twitch", m[1], m[2]);
+  } };
+  ws.onclose = () => { if (tw === ws) { tw = null; setTimeout(twitchSync, 5000); } };
+  ws.onerror = () => {};
+}
+// TikTok: lee los comentarios de la ventana de chat de TikTok abierta con --remote-debugging-port
+const TT_HOOK = `(()=>{ if (window.__panelq) return "ok"; window.__panelq = [];
+  const box = document.querySelector('[data-e2e="live-chat-container"]') || document.body;
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    const e2e = (n.getAttribute("data-e2e") || "") + " " + [...n.querySelectorAll("[data-e2e]")].map(x => x.getAttribute("data-e2e")).join(" ");
+    if (!/chat-message/.test(e2e)) continue;
+    const o = n.querySelector('[data-e2e="message-owner-name"]'); const nom = o ? (o.getAttribute("title") || o.innerText) : "";
+    const txt = (n.innerText || "").replace(nom, "").trim();
+    if (txt && window.__panelq.length < 100) window.__panelq.push([nom, txt]);
+  } }).observe(box, { childList: true, subtree: true }); return "hooked"; })()`;
+let ttWs = null;
+async function tiktokChatPoll() {
+  const port = readCfg().tiktokCdpPort || 9333;
+  try {
+    if (!ttWs || ttWs.readyState !== 1) {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      const pg = list.find(t => t.type === "page" && /tiktok\.com\/@[^/]+\/live/.test(t.url));
+      if (!pg) return;
+      ttWs = new WebSocket(pg.webSocketDebuggerUrl);
+      await new Promise((r, j) => { ttWs.onopen = r; ttWs.onerror = j; });
+    }
+    const ev = expr => new Promise(res => { const id = Math.floor(Math.random() * 1e9); const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); res(m.result?.result?.value); } }; ttWs.addEventListener("message", h); ttWs.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: expr, returnByValue: true } })); setTimeout(() => res(null), 3000); });
+    await ev(TT_HOOK);
+    const q = await ev("(()=>{const q=window.__panelq||[];window.__panelq=[];return JSON.stringify(q)})()");
+    for (const [u, t] of JSON.parse(q || "[]")) pushChat("tiktok", u, t);
+  } catch { try { ttWs && ttWs.close(); } catch {} ttWs = null; }
+}
+setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);
+
 // ---------- HTTP ----------
 const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
 const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
@@ -139,6 +195,7 @@ http.createServer(async (req, res) => {
   if (req.headers["x-panel"] !== "1") return send(res, 403, {});
   const b = await body(req);
   if (u.pathname === "/api/obs") { if (BLOCKED.has(b.requestType)) return send(res, 403, { error: "bloqueado" }); return send(res, 200, await obsReq(b.requestType, b.requestData || {})); }
+  if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
   if (u.pathname === "/api/config/get") return send(res, 200, readCfg());
   if (u.pathname === "/api/config/set") { fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2)); return send(res, 200, readCfg()); }
   if (u.pathname === "/api/obs/profiles") return send(res, 200, profilesStatus());
