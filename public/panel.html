@@ -105,6 +105,7 @@
   .chatbox{height:360px;overflow-y:auto;background:#0b0d08;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
   .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
   .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;outline:none}
+  .ttoff{position:absolute;left:10px;right:10px;bottom:70px;z-index:3;padding:10px 12px;border-radius:8px;background:rgba(20,26,14,.94);border:1px solid #9bb05a;color:#e6efc9;font:600 13px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none}
   .ttchat[hidden]{display:none}.ttchat:focus{border-color:#c9dc8a}
   .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer}
   .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -743,6 +744,12 @@ function ttEmbed(which, box, img, msg){
     if (!away) { b && b.remove(); return; }
     if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { which, kind: "home" }); }; box.appendChild(b); }
   }
+  // Sin LIVE, TikTok pone "Comentarios desactivados" y no deja escribir: se avisa.
+  function offNote(off){
+    let n = box.querySelector(".ttoff");
+    if (!off) { n && n.remove(); return; }
+    if (!n) { n = document.createElement("div"); n.className = "ttoff"; n.textContent = "No estás en vivo: TikTok solo deja escribir comentarios mientras tu LIVE está encendido."; box.appendChild(n); }
+  }
   E.start = async () => {
     if (E.timer) return;
     box.classList.add("emb"); box.tabIndex = 0; say("Abriendo TikTok…");
@@ -752,11 +759,11 @@ function ttEmbed(which, box, img, msg){
         if (!E.size) await fit();
         const r = await api("/api/tiktok/embed/frame", { which });
         if (!E.timer) return;
-        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); }
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); }
       } finally { E.busy = false; }
     }, 70);
   };
-  E.stop = (close) => { clearInterval(E.timer); E.timer = null; E.size = ""; box.classList.remove("emb"); box.removeAttribute("tabindex"); home(false); img.hidden = true; img.removeAttribute("src"); if (close) api("/api/tiktok/embed", { which, close: true }); };
+  E.stop = (close) => { clearInterval(E.timer); E.timer = null; E.size = ""; box.classList.remove("emb"); box.removeAttribute("tabindex"); home(false); offNote(false); img.hidden = true; img.removeAttribute("src"); if (close) api("/api/tiktok/embed", { which, close: true }); };
   E.on = () => !!E.timer;
   const pt = e => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * E.v.w, y: (e.clientY - r.top) / r.height * E.v.h }; };
   img.addEventListener("click", e => { if (!E.timer) return; box.focus(); api("/api/tiktok/embed/input", { which, kind: "click", ...pt(e) }); });

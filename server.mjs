@@ -337,6 +337,9 @@ setInterval(() => {
       if (!e.awaySince) e.awaySince = Date.now();
       else if (Date.now() - e.awaySince > 10000) { e.awaySince = 0; embCall(e, "Page.navigate", { url: myLive() + (e.which === "chat" ? "&v=chat" : "") }, e.sid); }
     } else e.awaySince = 0;
+    // ¿Tu LIVE está apagado? (sin video, TikTok desactiva los comentarios y no deja escribir)
+    if (e.sid && !awayFromLive(e.url)) embCall(e, "Runtime.evaluate", { expression: `document.querySelectorAll("video").length`, returnByValue: true }, e.sid).then(r => { const n = r?.result?.value; if (typeof n === "number") e.offN = n ? 0 : (e.offN || 0) + 1; }).catch(() => {});
+    else e.offN = 0;
   }
 }, 2000);
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
@@ -485,7 +488,7 @@ http.createServer(async (req, res) => {
   if (u.pathname.startsWith("/api/tiktok/embed")) {
     const which = b.which === "chat" ? "chat" : "live", e = embOf(which);
     if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(which), { ok: true }) : await embOpen(which, b.w, b.h));
-    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: awayFromLive(e.url) } : { ok: false }); }
+    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: awayFromLive(e.url), off: (e.offN || 0) >= 3 } : { ok: false }); }
     if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(which, b));
   }
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
