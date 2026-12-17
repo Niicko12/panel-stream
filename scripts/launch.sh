@@ -22,9 +22,5 @@ if [ -n "$TT" ] && ! curl -s --max-time 1 "localhost:${CDP:-9333}/json" | grep -
     --mute-audio --remote-debugging-port="${CDP:-9333}" --no-first-run --app="https://www.tiktok.com/@$TT/live"
 fi
 
-# 3) El panel, en una ventana limpia (perfil propio para recordar permisos de cámara)
-if [ -d "/Applications/Google Chrome.app" ]; then
-  open -na "Google Chrome" --args --user-data-dir="$HOME/Library/Application Support/PanelStream" --no-first-run --app="$URL"
-else
-  open "$URL"
-fi
+# 3) El panel, en una pestaña normal del navegador predeterminado
+open "$URL"

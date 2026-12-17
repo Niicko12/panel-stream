@@ -90,7 +90,7 @@ MIT
 npm run app        # crea "Panel Stream.app" en tu Escritorio
 ```
 
-Doble clic en la app: arranca el servidor si hace falta y abre el panel en su propia ventana. Puedes moverla al Dock.
+Doble clic en la app: arranca el servidor si hace falta y abre el panel en una pestaña de tu navegador. Puedes dejar la app en el Dock.
 
 ## Apagar programas
 
