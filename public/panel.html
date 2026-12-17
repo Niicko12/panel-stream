@@ -491,7 +491,8 @@ $("#hdOBS").onclick = async () => {
     showVid("obs", await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: c.deviceId }, width: 1920, height: 1080, frameRate: 30 } }));
   } catch { toast("Chrome necesita permiso de cámara: dale Permitir"); }
 };
-{ const c = $("#cPrev"); c.checked = localStorage.getItem("cPrev") === "1"; c.onchange = () => localStorage.setItem("cPrev", c.checked ? "1" : "0"); }
+{ const c = $("#cPrev"); c.checked = localStorage.getItem("cPrev") === "1"; c.onchange = () => { localStorage.setItem("cPrev", c.checked ? "1" : "0"); prevOff(); previews(); }; }
+function prevOff(){ if ($("#cPrev").checked) return; for (const k of ["tt", "obs"]) { if (live[k]) continue; const img = $(k === "tt" ? "#pvTT" : "#pvOBS"), e = $(k === "tt" ? "#pvTTe" : "#pvOBSe"); img.removeAttribute("src"); e.hidden = false; e.innerHTML = "Vista previa apagada.<br>Marca \"Mostrar vista previa\" abajo o usa \"Video fluido\"."; } }
 let prevBusy = false;
 async function previews(){
   if (prevBusy || !$("#cPrev").checked || document.hidden) return; prevBusy = true;
@@ -510,7 +511,7 @@ async function previews(){
   if (!cfg) { document.body.innerHTML = "<p style='padding:30px'>El servidor del panel no responde.</p>"; return; }
   build(); await tick();
   if (!cfg.configured && obsUp) openCfg();
-  setInterval(tick, 2000); setInterval(previews, 3000); previews();
+  setInterval(tick, 2000); setInterval(previews, 3000); prevOff(); previews();
 })();
 </script>
 </body>
