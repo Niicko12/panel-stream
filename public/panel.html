@@ -465,6 +465,8 @@ async function toggleItem(v){
   toast(`${v.label}: ${!cur ? "encendido" : "apagado"}`); tick();
 }
 let priv = JSON.parse(localStorage.getItem("priv") || "null");
+// La Mac manda: si la privacidad se activó o quitó desde otra pestaña, este panel se pone al día.
+setInterval(async () => { const r = await api("/api/privacy", {}); if (!r || r.on == null) return; if (r.on && !priv) priv = { scene: null, cam: null, mic: null }; else if (!r.on && priv) priv = null; else return; localStorage.setItem("priv", JSON.stringify(priv)); ttCamAt = 0; sysMicAt = 0; }, 5000);
 $("#qPriv").onclick = async () => {
   const pv = cfg.privacy || {};
   if (!obsUp && !pv.tiktokScene && !pv.micDevice) return toast("Configura Privacidad en ⚙ Ajustes");
@@ -484,6 +486,7 @@ $("#qPriv").onclick = async () => {
   const ttFail = !turnOn && r && r.tiktok && !r.tiktok.ok;
   if (!turnOn && !ttFail) priv = null;  // si TikTok no regresó, Privacidad sigue activa para reintentar
   localStorage.setItem("priv", JSON.stringify(priv));
+  ttCamAt = 0; sysMicAt = 0; await readMicCam(); cmdBar();  // botones CAM/MIC al día enseguida
   if (ttFail) { tick(); return toast("TikTok sigue en Privacidad: " + (r.tiktok.error || "no cambió") + ". Toca otra vez."); }
   const parts = [];
   if (obsUp) parts.push("OBS");
@@ -826,10 +829,12 @@ function cmdBar(){
   // mic / cam
   const bm = $("#bMic"), bc = $("#bCam"), bp = $("#bPriv");
   bm.disabled = !(cfg.privacy && cfg.privacy.micDevice) && (!obsUp || !cfg.audio.mic); bp.disabled = !obsUp && !(cfg.privacy && (cfg.privacy.tiktokScene || cfg.privacy.micDevice));
-  bm.className = "big2 st " + (micMuted === true ? "off" : micMuted === false ? "on" : "");
-  bm.textContent = micMuted ? "🔇 MIC" : "🎙 MIC";
-  const camOff = camOn === false || ttCamOff === true;
-  const known = camOn != null || ttCamOff != null;
+  const micOff = micMuted === true || (!!priv && micMuted == null);
+  bm.className = "big2 st " + (micOff ? "off" : micMuted === false ? "on" : "");
+  bm.textContent = micOff ? "🔇 MIC" : "🎙 MIC";
+  // Con Privacidad activa la cámara y el micrófono se muestran apagados.
+  const camOff = !!priv || camOn === false || ttCamOff === true;
+  const known = !!priv || camOn != null || ttCamOff != null;
   bc.disabled = !(obsUp && cfg.sources.camera) && !(cfg.privacy && cfg.privacy.tiktokNoCamScene && tt.open);
   bc.className = "big2 st " + (!known ? "" : camOff ? "off" : "on");
   bc.textContent = camOff ? "🚫 CAM" : "📷 CAM";
@@ -853,10 +858,12 @@ async function readMicCam(){
   if (cfg.sources.camera && S.scene) camOn = await getItem(S.scene, cfg.sources.camera);
 }
 async function toggleMic(){
+  if (priv && micMuted) return toast("Privacidad activa: el micrófono está apagado. Quita la privacidad para prenderlo.");
   if (cfg.privacy && cfg.privacy.micDevice) { const r = await api("/api/mic", { mute: !micMuted }); sysMicAt = 0; if (!r || !r.ok) return toast("No encontré el micrófono \"" + cfg.privacy.micDevice + "\" (¿está conectado?)"); await readMicCam(); cmdBar(); return toast(micMuted ? "Micrófono silenciado (TikTok y OBS)" : "Micrófono encendido"); }
   if (!obsUp || !cfg.audio.mic) return; await req("ToggleInputMute", { inputName: cfg.audio.mic }); await readMicCam(); cmdBar(); toast(micMuted ? "Micrófono silenciado" : "Micrófono encendido"); }
 let ttCamOff = null, ttCamAt = 0;
 async function toggleCam(){
+  if (priv) return toast("Privacidad activa: la cámara está apagada. Quita la privacidad para prenderla.");
   const hasTT = cfg.privacy && cfg.privacy.tiktokNoCamScene && tt.open;
   const hasOBS = obsUp && cfg.sources.camera && S.scene;
   if (!hasTT && !hasOBS) return toast(tt.open ? "Para TikTok, elige tu escena sin cámara en ⚙ Ajustes" : "Nada que apagar");

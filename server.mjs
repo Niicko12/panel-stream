@@ -429,6 +429,8 @@ async function ttCam(off) {
   if (!(await ttRunning())) return { ok: false, error: "app cerrada" };
   const cur = (await runJson("ttscene", ["current"]))?.current || "";
   const isOff = norm(cur) === norm(pv.tiktokNoCamScene);
+  // En Privacidad la cámara no se ve (pantalla de espera): cuenta como apagada y no se toca.
+  if (pv.tiktokScene && norm(cur) === norm(pv.tiktokScene)) return off == null ? { ok: true, camOff: true, privacy: true } : { ok: false, camOff: true, error: "quita la Privacidad primero" };
   if (off == null) return { ok: true, camOff: isOff };
   if (off && !isOff) { fs.writeFileSync(CAM_FILE, JSON.stringify({ back: cur })); const r = await ttSet(pv.tiktokNoCamScene); return { ...r, camOff: r.ok }; }
   if (!off && isOff) { let back = ""; try { back = JSON.parse(fs.readFileSync(CAM_FILE, "utf8")).back; } catch {} if (!back) return { ok: false, error: "no sé a qué escena regresar" }; const r = await ttSet(back); return { ...r, camOff: !r.ok }; }
@@ -437,7 +439,8 @@ async function ttCam(off) {
 // Escena "normal" de TikTok a la que volver: la guardada; si no, la de CAM; si no, la primera que no sea Privacidad ni la gemela sin cámara.
 async function ttHomeScene(pv, saved) {
   const skip = [pv.tiktokScene, pv.tiktokNoCamScene].map(norm);
-  if (saved && !skip.includes(norm(saved))) return saved;
+  // La escena en la que estabas (aunque sea la "sin cámara": si tenías la cámara apagada, sigue apagada).
+  if (saved && norm(saved) !== norm(pv.tiktokScene)) return saved;
   try { const b = JSON.parse(fs.readFileSync(CAM_FILE, "utf8")).back; if (b && !skip.includes(norm(b))) return b; } catch {}
   const l = await runJson("ttscene", ["list"]);
   return (l?.scenes || []).find(x => !skip.includes(norm(x))) || "";
