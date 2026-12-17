@@ -104,8 +104,9 @@
   #toast.show{opacity:1}
   .chatbox{height:360px;overflow-y:auto;background:#0b0d08;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
   .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-  .ttsend{display:flex;gap:6px;margin-top:6px}.ttsend input{flex:1;background:#0b0d08;border:1px solid var(--line);border-radius:6px;color:inherit;padding:8px}
-  .ttsend[hidden]{display:none}
+  .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;outline:none}
+  .ttchat[hidden]{display:none}.ttchat:focus{border-color:#c9dc8a}
+  .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer}
   .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
   .msg{display:flex;gap:10px;align-items:flex-start;padding:7px 2px;word-wrap:break-word;font-size:15px;line-height:1.35;animation:msgIn .18s ease-out}
   .msg[hidden]{display:none}
@@ -124,6 +125,10 @@
   .src{display:inline-block;font:700 10px/16px sans-serif;padding:0 5px;border-radius:4px;margin-right:6px;vertical-align:1px;color:#111}
   .src.tiktok{background:#25f4ee}.src.twitch{background:#a970ff}.src.kick{background:#53fc18}
   .filters{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .chathead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .vozbtns{display:flex;gap:6px}
+  .vbtn{font:600 12px/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#1a2013;color:var(--mute);cursor:pointer}
+  .vbtn.on{background:#9bb05a;color:#0b0e08;border-color:#9bb05a}
   .filters button{padding:4px 10px;font-size:12px}
   .pub{position:relative;aspect-ratio:16/9;background:#000;border:2px solid var(--olive-d);border-radius:8px;overflow:hidden;margin-top:8px}
   .pub iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -278,13 +283,13 @@
     <div id="audioList"></div>
   </section>
   <section id="aChat">
-    <h2 class="st">Comentarios</h2>
+    <h2 class="st chathead">Comentarios <span class="vozbtns"><button class="vbtn" id="bVoz" title="Leer los comentarios de TikTok en voz alta">🔊 Voz</button><button class="vbtn" id="bSnd" title="Sonido cuando llega un comentario o regalo">🔔 Sonido</button></span></h2>
     
     <div class="filters" id="chatFil">
       <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
     </div>
     <div class="chatbox" id="chatBox"><div class="help" id="chatEmpty">Esperando comentarios…</div></div>
-    <iframe class="kchat" id="kChat" hidden title="Chat de la plataforma"></iframe><form class="ttsend" id="ttSend" hidden><input type="text" id="ttSendTxt" maxlength="150" placeholder="Escribe en el chat de TikTok…"><button class="st">Enviar</button></form>
+    <iframe class="kchat" id="kChat" hidden title="Chat de la plataforma"></iframe><div class="kchat ttchat" id="ttChat" hidden><img id="ttChatImg" alt="Chat de TikTok" hidden><span class="help" id="ttChatMsg">Abriendo el chat de TikTok…</span></div>
     <p class="help" id="chatNote" style="margin:8px 0 0"></p>
   </section>
   <section id="aPub">
@@ -660,15 +665,20 @@ async function previews(){
 }
 
 // ---------- comentarios ----------
+// 🔊 Voz (leer comentarios de TikTok en voz alta) y 🔔 Sonido (aviso al llegar): se guardan en la Mac.
+async function vozSet(body){
+  const st = await api("/api/voz", body || {}); if (!st) return;
+  $("#bVoz").classList.toggle("on", !!st.voz); $("#bVoz").textContent = st.voz ? "🔊 Voz ON" : "🔇 Voz OFF";
+  $("#bSnd").classList.toggle("on", !!st.sonido); $("#bSnd").textContent = st.sonido ? "🔔 Sonido ON" : "🔕 Sonido OFF";
+  if (body) toast(body.voz != null ? (st.voz ? "Leeré los comentarios en voz alta" : "Ya no leo los comentarios") : (st.sonido ? "Sonido de comentarios activado" : "Sonido de comentarios apagado"));
+}
+$("#bVoz").onclick = () => vozSet({ voz: !$("#bVoz").classList.contains("on") });
+$("#bSnd").onclick = () => vozSet({ sonido: !$("#bSnd").classList.contains("on") });
+vozSet();
 // Color fijo por usuario (como Twitch): mismo nombre, mismo color.
 const userColor = (u, l = 42) => { let h = 0; for (const c of String(u)) h = (h * 31 + c.codePointAt(0)) % 360; return `hsl(${h} 65% ${l}%)`; };
 let chatSince = 0, chatF = localStorage.getItem("chatF") || "all";
 const chan = k => ((cfg && cfg.channels) || {})[k] || "";
-$("#ttSend").onsubmit = async e => {
-  e.preventDefault(); const t = $("#ttSendTxt").value.trim(); if (!t) return;
-  const r = await api("/api/tiktok/input", { kind: "text", text: t });
-  if (r && r.ok) $("#ttSendTxt").value = ""; else toast(r && r.error ? r.error : "No se pudo enviar");
-};
 // Todos = lista unida del panel. Cada plataforma = su propio chat, tal como se ve en ella.
 function chatFilter(){
   document.querySelectorAll("#chatFil button").forEach(b => b.classList.toggle("sel", b.dataset.f === chatF));
@@ -677,14 +687,15 @@ function chatFilter(){
     kick: chan("kick") && "https://kick.com/popout/" + encodeURIComponent(chan("kick")) + "/chat"
   };
   const frame = urls[chatF] || "", tt = chatF === "tiktok" && !!chan("tiktok");
-  $("#kChat").hidden = !frame; $("#ttSend").hidden = !tt; $("#chatBox").hidden = !!frame;
+  $("#kChat").hidden = !frame; $("#ttChat").hidden = !tt; $("#chatBox").hidden = !!frame || tt;
+  if (tt) embChat.start(); else if (embChat.on()) embChat.stop(true);
   $("#chatBox").className = "chatbox f-" + chatF;
   if (frame) { if ($("#kChat").getAttribute("src") !== frame) $("#kChat").src = frame; } else $("#kChat").removeAttribute("src");
   document.querySelectorAll("#chatBox .msg").forEach(m => m.hidden = chatF !== "all" && m.dataset.src !== chatF);
   const n = [];
   if (!chan("tiktok")) n.push("TikTok"); if (!chan("twitch")) n.push("Twitch"); if (!chan("kick")) n.push("Kick");
   $("#chatNote").textContent = chatF === "all" ? (n.length ? "Pon tu canal de " + n.join(", ") + " en ⚙ Ajustes para ver esos comentarios." : "Todos los comentarios juntos. Toca una plataforma para ver su chat tal cual.")
-    : chatF === "tiktok" ? "Comentarios de tu LIVE de TikTok. Escribe abajo para responder." : "Chat real de la plataforma: puedes escribir si iniciaste sesión.";
+    : chatF === "tiktok" ? "Chat real de TikTok: toca la caja de comentarios para escribir; la rueda desliza." : "Chat real de la plataforma: puedes escribir si iniciaste sesión.";
 }
 document.querySelectorAll("#chatFil button").forEach(b => b.onclick = () => { chatF = b.dataset.f; localStorage.setItem("chatF", chatF); chatFilter(); });
 async function chatPoll(){
@@ -709,58 +720,65 @@ async function chatPoll(){
 let pubTimer = null;
 function pub(url, msg){
   const f = $("#pubFrame");
-  clearInterval(pubTimer); pubTimer = null; embStop(); $(".pub").querySelector(".tthome")?.remove(); $(".pub").classList.remove("tt"); $("#pubImg").hidden = true; $("#pubImg").removeAttribute("src");
+  clearInterval(pubTimer); pubTimer = null; if (typeof embLive !== "undefined") embLive.stop(); $(".pub").classList.remove("tt"); $("#pubImg").hidden = true; $("#pubImg").removeAttribute("src");
   if (url) { f.src = url; f.hidden = false; $("#pubMsg").hidden = true; }
   else { f.removeAttribute("src"); f.hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = msg || "Elige una plataforma."; }
 }
 $("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?channel=" + encodeURIComponent(chan("twitch")) + "&parent=" + location.hostname + "&muted=true") : pub(null, "Pon tu canal de Twitch en ⚙ Ajustes.");
 $("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
-// TikTok dentro del panel: su página real (video + chat), ajustada al tamaño de este recuadro.
-// Puedes tocar, deslizar con la rueda y escribir (haz clic en la caja "Comentar" y teclea).
-let embTimer = null, embBusy = false, embSize = "", embV = { w: 0, h: 0 };
-function embStop(){ clearInterval(embTimer); embTimer = null; embSize = ""; $(".pub").classList.remove("emb"); $(".pub").removeAttribute("tabindex"); }
-async function embFit(){
-  const r = $(".pub").getBoundingClientRect(), key = Math.round(r.width) + "x" + Math.round(r.height);
-  if (key === embSize) return; embSize = key;
-  const x = await api("/api/tiktok/embed", { w: r.width, h: r.height });
-  if (x && x.ok) embV = { w: x.vw, h: x.vh };
-  if (!x || !x.ok) { embSize = ""; $("#pubImg").hidden = true; $("#pubMsg").hidden = false; $("#pubMsg").textContent = x && x.error === "nochat" ? "Abriendo TikTok… (toca TIKTOK otra vez en unos segundos)" : "No pude abrir TikTok."; }
+// TikTok dentro del panel: su página real, ajustada al tamaño del recuadro e interactiva
+// (tocar, rueda, teclado y pegar). "live" = video + chat en "Así te ve tu público"; "chat" = pestaña TikTok de Comentarios.
+function ttEmbed(which, box, img, msg){
+  const E = { timer: null, busy: false, size: "", v: { w: 0, h: 0 } };
+  const say = t => { img.hidden = true; msg.hidden = false; msg.textContent = t; };
+  async function fit(){
+    const r = box.getBoundingClientRect(), key = Math.round(r.width) + "x" + Math.round(r.height);
+    if (!r.width || key === E.size) return; E.size = key;
+    const x = await api("/api/tiktok/embed", { which, w: r.width, h: r.height });
+    if (x && x.ok) E.v = { w: x.vw, h: x.vh };
+    else { E.size = ""; say(x && x.error === "nochat" ? "Abriendo TikTok… (espera unos segundos)" : "No pude abrir TikTok."); }
+  }
+  function home(away){
+    let b = box.querySelector(".tthome");
+    if (!away) { b && b.remove(); return; }
+    if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { which, kind: "home" }); }; box.appendChild(b); }
+  }
+  E.start = async () => {
+    if (E.timer) return;
+    box.classList.add("emb"); box.tabIndex = 0; say("Abriendo TikTok…");
+    E.timer = setInterval(async () => {
+      if (E.busy || document.hidden) return; E.busy = true;
+      try {
+        if (!E.size) await fit();
+        const r = await api("/api/tiktok/embed/frame", { which });
+        if (!E.timer) return;
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); }
+      } finally { E.busy = false; }
+    }, 70);
+  };
+  E.stop = (close) => { clearInterval(E.timer); E.timer = null; E.size = ""; box.classList.remove("emb"); box.removeAttribute("tabindex"); home(false); img.hidden = true; img.removeAttribute("src"); if (close) api("/api/tiktok/embed", { which, close: true }); };
+  E.on = () => !!E.timer;
+  const pt = e => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * E.v.w, y: (e.clientY - r.top) / r.height * E.v.h }; };
+  img.addEventListener("click", e => { if (!E.timer) return; box.focus(); api("/api/tiktok/embed/input", { which, kind: "click", ...pt(e) }); });
+  img.addEventListener("wheel", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, kind: "wheel", dy: e.deltaY, ...pt(e) }); }, { passive: false });
+  box.addEventListener("keydown", e => {
+    if (!E.timer || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); e.stopPropagation();
+    api("/api/tiktok/embed/input", e.key.length === 1 ? { which, kind: "text", text: e.key } : { which, kind: "key", key: e.key });
+  });
+  box.addEventListener("paste", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, kind: "text", text: e.clipboardData.getData("text") }); });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (E.timer) { E.size = ""; fit(); } }, 400); });
+  return E;
 }
+const embLive = ttEmbed("live", $(".pub"), $("#pubImg"), $("#pubMsg"));
+const embChat = ttEmbed("chat", $("#ttChat"), $("#ttChatImg"), $("#ttChatMsg"));
 $("#pubTT").onclick = async () => {
   if (!chan("tiktok")) return pub(null, "Pon tu usuario de TikTok en ⚙ Ajustes.");
   pub(null, "Abriendo TikTok…");
-  const box = $(".pub"); box.classList.add("tt", "emb"); box.tabIndex = 0;
-  await embFit();
-  embTimer = setInterval(async () => {
-    if (embBusy || document.hidden) return; embBusy = true;
-    try {
-      const r = await api("/api/tiktok/embed/frame");
-      if (!embTimer) return;
-      if (r && r.ok) { $("#pubImg").src = "data:image/jpeg;base64," + r.img; $("#pubImg").hidden = false; $("#pubMsg").hidden = true; embHome(r.away); }
-    } finally { embBusy = false; }
-  }, 70);
+  $(".pub").classList.add("tt");
+  embLive.start();
 };
-function embHome(away){
-  let b = $(".pub .tthome");
-  if (!away) { b && b.remove(); return; }
-  if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { kind: "home" }); }; $(".pub").appendChild(b); }
-}
-{
-  const img = $("#pubImg"), box = $(".pub");
-  const pt = e => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * embW(), y: (e.clientY - r.top) / r.height * embH() }; };
-  const embW = () => embV.w, embH = () => embV.h;  // coordenadas de la página de TikTok (más grande que el recuadro)
-  img.addEventListener("click", e => { if (!embTimer) return; box.focus(); api("/api/tiktok/embed/input", { kind: "click", ...pt(e) }); });
-  img.addEventListener("wheel", e => { if (!embTimer) return; e.preventDefault(); api("/api/tiktok/embed/input", { kind: "wheel", dy: e.deltaY, ...pt(e) }); }, { passive: false });
-  box.addEventListener("keydown", e => {
-    if (!embTimer || e.metaKey || e.ctrlKey) return;
-    e.preventDefault(); e.stopPropagation();
-    if (e.key.length === 1) api("/api/tiktok/embed/input", { kind: "text", text: e.key });
-    else api("/api/tiktok/embed/input", { kind: "key", key: e.key });
-  });
-  box.addEventListener("paste", e => { if (!embTimer) return; e.preventDefault(); api("/api/tiktok/embed/input", { kind: "text", text: e.clipboardData.getData("text") }); });
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => embTimer && embFit(), 400); });
-}
-$("#pubOff").onclick = () => { if (embTimer) api("/api/tiktok/embed", { close: true }); pub(null, "Reproductor cerrado."); };
+$("#pubOff").onclick = () => { if (embLive.on()) embLive.stop(true); pub(null, "Reproductor cerrado."); };
 
 // ---------- diseño (auto / vertical / horizontal) ----------
 let layout = localStorage.getItem("layout") || "auto";
