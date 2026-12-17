@@ -117,7 +117,7 @@ const CFG_DEFAULT = {
   audio: { mic: "", game: "" },
   brbScene: "",
   channels: { tiktok: "", twitch: "", kick: "" },
-  privacy: { tiktokScene: "", micDevice: "" },
+  privacy: { tiktokScene: "", micDevice: "", tiktokNoCamScene: "" },
   tiktokCdpPort: 9333,
   configured: false,
 };
@@ -231,6 +231,20 @@ async function ttSet(name) {
   for (let i = 0; i < 8; i++) { await new Promise(z => setTimeout(z, 500)); const c = await runJson("ttscene", ["current"]); if (c && norm(c.current) === norm(r.pressed)) return { ok: true, scene: c.current }; }
   return { ok: false, error: "no cambió" };
 }
+
+// CAM en TikTok: alterna entre tu escena normal y una gemela sin cámara.
+const CAM_FILE = `${HOME}/.panel-stream-ttcam.json`;
+async function ttCam(off) {
+  const pv = readCfg().privacy || {};
+  if (!pv.tiktokNoCamScene) return { ok: false, error: "sin escena gemela" };
+  if (!(await ttRunning())) return { ok: false, error: "app cerrada" };
+  const cur = (await runJson("ttscene", ["current"]))?.current || "";
+  const isOff = norm(cur) === norm(pv.tiktokNoCamScene);
+  if (off == null) return { ok: true, camOff: isOff };
+  if (off && !isOff) { fs.writeFileSync(CAM_FILE, JSON.stringify({ back: cur })); const r = await ttSet(pv.tiktokNoCamScene); return { ...r, camOff: r.ok }; }
+  if (!off && isOff) { let back = ""; try { back = JSON.parse(fs.readFileSync(CAM_FILE, "utf8")).back; } catch {} if (!back) return { ok: false, error: "no sé a qué escena regresar" }; const r = await ttSet(back); return { ...r, camOff: !r.ok }; }
+  return { ok: true, camOff: isOff };
+}
 async function privacy(on) {
   const pv = readCfg().privacy || {}, out = { tiktok: null, mic: null };
   if (on) {
@@ -264,6 +278,7 @@ http.createServer(async (req, res) => {
   const b = await body(req);
   if (u.pathname === "/api/obs") { if (BLOCKED.has(b.requestType)) return send(res, 403, { error: "bloqueado" }); return send(res, 200, await obsReq(b.requestType, b.requestData || {})); }
   if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
+  if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});

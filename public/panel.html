@@ -290,6 +290,7 @@
   <div class="fld"><label>Audio del juego</label><select id="fGA"></select></div>
   <h3 class="st">Privacidad</h3>
   <div class="fld"><label>Escena de TikTok sin cámara<small>a la que cambia Privacidad en LIVE Studio</small></label><select id="fPrTT"></select></div>
+  <div class="fld"><label>Escena de TikTok sin cámara (para CAM)<small>igual a tu escena normal pero sin la cámara</small></label><select id="fPrNoCam"></select></div>
   <div class="fld"><label>Micrófono (nombre en macOS)<small>se silencia para todas las apps; vacío = solo OBS</small></label><input type="text" id="fPrMic" placeholder="ej. Micrófono USB"></div>
   <h3 class="st">Tus canales<small style="display:block;color:var(--mute);font-size:11px;text-transform:none;letter-spacing:0">para comentarios y "Así te ve tu público"</small></h3>
   <div class="fld"><label>Usuario de TikTok<small>sin @</small></label><input type="text" id="fChTT"></div>
@@ -460,6 +461,7 @@ async function openCfg(){
   const tts = await api("/api/tiktok/scenes");
   $("#fPrTT").innerHTML = opt((tts && tts.scenes) || (pv.tiktokScene ? [pv.tiktokScene] : []), pv.tiktokScene);
   $("#fPrMic").value = pv.micDevice || "";
+  $("#fPrNoCam").innerHTML = opt((tts && tts.scenes) || (pv.tiktokNoCamScene ? [pv.tiktokNoCamScene] : []), pv.tiktokNoCamScene);
   const ch = cfg.channels || {}; $("#fChTT").value = ch.tiktok || ""; $("#fChTw").value = ch.twitch || ""; $("#fChKi").value = ch.kick || "";
   $("#fTwP").innerHTML = opt(profs, cfg.destinos.twitch.profile); $("#fTwS").innerHTML = opt(scenes, cfg.destinos.twitch.scene);
   $("#fKiP").innerHTML = opt(profs, cfg.destinos.kick.profile); $("#fKiS").innerHTML = opt(scenes, cfg.destinos.kick.scene);
@@ -481,7 +483,7 @@ $("#cfgSave").onclick = async () => {
     destinos: { twitch: { profile: $("#fTwP").value, scene: $("#fTwS").value }, kick: { profile: $("#fKiP").value, scene: $("#fKiS").value }, tiktok: { enabled: $("#fTT").value === "1" } },
     sources: { camera: $("#fCam").value, game: $("#fGame").value, background: $("#fBg").value, frame: $("#fFrame").value },
     bgFilter: $("#fFil").value, audio: { mic: $("#fMic").value, game: $("#fGA").value }, brbScene: $("#fBrb").value,
-    privacy: { tiktokScene: $("#fPrTT").value, micDevice: $("#fPrMic").value.trim() },
+    privacy: { tiktokScene: $("#fPrTT").value, micDevice: $("#fPrMic").value.trim(), tiktokNoCamScene: $("#fPrNoCam").value },
     channels: { tiktok: $("#fChTT").value.trim().replace(/^@/, ""), twitch: $("#fChTw").value.trim().replace(/^#/, ""), kick: $("#fChKi").value.trim() },
   });
   if (n) { cfg = n; build(); chatFilter(); toast("Ajustes guardados"); }
@@ -683,17 +685,22 @@ function cmdBar(){
   document.title = (liveAny ? "● EN VIVO · " : "") + (cfg.title || "Panel Stream");
   // mic / cam
   const bm = $("#bMic"), bc = $("#bCam"), bp = $("#bPriv");
-  bm.disabled = !(cfg.privacy && cfg.privacy.micDevice) && (!obsUp || !cfg.audio.mic); bc.disabled = !obsUp || !cfg.sources.camera; bp.disabled = !obsUp && !(cfg.privacy && (cfg.privacy.tiktokScene || cfg.privacy.micDevice));
+  bm.disabled = !(cfg.privacy && cfg.privacy.micDevice) && (!obsUp || !cfg.audio.mic); bp.disabled = !obsUp && !(cfg.privacy && (cfg.privacy.tiktokScene || cfg.privacy.micDevice));
   bm.className = "big2 st " + (micMuted === true ? "off" : micMuted === false ? "on" : "");
   bm.textContent = micMuted ? "🔇 MIC" : "🎙 MIC";
-  bc.className = "big2 st " + (camOn === false ? "off" : camOn ? "on" : "");
-  bc.textContent = camOn === false ? "🚫 CAM" : "📷 CAM";
+  const camOff = camOn === false || ttCamOff === true;
+  const known = camOn != null || ttCamOff != null;
+  bc.disabled = !(obsUp && cfg.sources.camera) && !(cfg.privacy && cfg.privacy.tiktokNoCamScene && tt.open);
+  bc.className = "big2 st " + (!known ? "" : camOff ? "off" : "on");
+  bc.textContent = camOff ? "🚫 CAM" : "📷 CAM";
   bp.className = "big2 st " + (priv ? "act" : ""); bp.textContent = priv ? "🙈 PRIVACIDAD ON" : "🙈 PRIVACIDAD";
 }
 let micMuted = null, camOn = null;
 let sysMicAt = 0, sysMic = null;
 async function readMicCam(){
   micMuted = null; camOn = null;
+  if (cfg.privacy && cfg.privacy.tiktokNoCamScene && tt.open && Date.now() - ttCamAt > 6000) { ttCamAt = Date.now(); const r = await api("/api/tiktok/cam", {}); ttCamOff = r && r.ok ? r.camOff : null; }
+  if (!tt.open) ttCamOff = null;
   if (cfg.privacy && cfg.privacy.micDevice) {
     if (Date.now() - sysMicAt > 4000) { sysMicAt = Date.now(); const m = await api("/api/mic"); sysMic = m && m.ok ? m.muted : null; }
     micMuted = sysMic;
@@ -708,7 +715,17 @@ async function readMicCam(){
 async function toggleMic(){
   if (cfg.privacy && cfg.privacy.micDevice) { const r = await api("/api/mic", { mute: !micMuted }); sysMicAt = 0; if (!r || !r.ok) return toast("No encontré el micrófono \"" + cfg.privacy.micDevice + "\" (¿está conectado?)"); await readMicCam(); cmdBar(); return toast(micMuted ? "Micrófono silenciado (TikTok y OBS)" : "Micrófono encendido"); }
   if (!obsUp || !cfg.audio.mic) return; await req("ToggleInputMute", { inputName: cfg.audio.mic }); await readMicCam(); cmdBar(); toast(micMuted ? "Micrófono silenciado" : "Micrófono encendido"); }
-async function toggleCam(){ if (!obsUp || !cfg.sources.camera || !S.scene) return; const v = VIDEO().find(x => x.key === "camera"); await toggleItem(v); await readMicCam(); cmdBar(); }
+let ttCamOff = null, ttCamAt = 0;
+async function toggleCam(){
+  const hasTT = cfg.privacy && cfg.privacy.tiktokNoCamScene && tt.open;
+  const hasOBS = obsUp && cfg.sources.camera && S.scene;
+  if (!hasTT && !hasOBS) return toast(tt.open ? "Para TikTok, elige tu escena sin cámara en ⚙ Ajustes" : "Nada que apagar");
+  // Un solo estado para las dos: si alguna cámara está prendida, se apagan; si no, se prenden.
+  const anyOn = (hasOBS && camOn !== false) || (hasTT && ttCamOff !== true);
+  if (hasOBS) await setItem(S.scene, cfg.sources.camera, !anyOn);
+  if (hasTT) { toast(anyOn ? "Apagando cámara… (TikTok tarda 2-3 s)" : "Prendiendo cámara…"); const r = await api("/api/tiktok/cam", { off: anyOn }); ttCamOff = r ? r.camOff : null; ttCamAt = Date.now(); if (r && !r.ok) toast("TikTok: " + (r.error || "no se pudo")); }
+  await readMicCam(); cmdBar(); toast(anyOn ? "Cámara apagada" : "Cámara encendida");
+}
 $("#bMic").onclick = toggleMic; $("#bCam").onclick = toggleCam; $("#bPriv").onclick = () => $("#qPriv").click();
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || $("#dlg").open) return;
