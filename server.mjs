@@ -254,15 +254,17 @@ const embs = {};
 const EMB_IDS = `${HOME}/.stream/emb-targets.json`;
 const embIds = () => { try { return JSON.parse(fs.readFileSync(EMB_IDS, "utf8")); } catch { return []; } };
 const embIdsSave = () => { try { fs.writeFileSync(EMB_IDS, JSON.stringify(Object.values(embs).map(e => e.targetId).filter(Boolean))); } catch {} };
-const embOf = which => embs[which] || (embs[which] = { which, ws: null, targetId: "", sid: "", frame: "", w: 0, h: 0, url: "", seenAt: 0, awaySince: 0, n: 0 });
+// Cada panel abierto (cada pestaña del navegador) tiene su propia vista: clave "live@abc123". Así no se pelean por el tamaño.
+const embBase = key => String(key).split("@")[0];
+const embOf = key => embs[key] || (embs[key] = { key, which: embBase(key), ws: null, targetId: "", sid: "", frame: "", w: 0, h: 0, url: "", seenAt: 0, awaySince: 0, n: 0 });
 const embCall = (e, method, params = {}, sid) => new Promise(res => {
   if (!e.ws || e.ws.readyState !== 1) return res(null);
   const id = ++e.n; const h = ev => { const m = JSON.parse(ev.data); if (m.id === id) { e.ws.removeEventListener("message", h); res(m.result || null); } };
   e.ws.addEventListener("message", h); e.ws.send(JSON.stringify({ id, method, params, sessionId: sid })); setTimeout(() => res(null), 5000);
 });
 const myLive = () => `https://www.tiktok.com/@${encodeURIComponent(readCfg().channels?.tiktok || "")}/live?panel=1`;
-async function embClose(which) {
-  const e = embOf(which);
+async function embClose(key) {
+  const e = embOf(key);
   if (e.ws && e.targetId) await embCall(e, "Target.closeTarget", { targetId: e.targetId });
   try { e.ws && e.ws.close(); } catch {}
   Object.assign(e, { ws: null, targetId: "", sid: "", frame: "", url: "", w: 0, h: 0 });
@@ -270,10 +272,14 @@ async function embClose(which) {
 }
 // Una sola apertura a la vez por pestaña (el panel puede pedirla varias veces seguidas).
 const embLock = {};
-function embOpen(which, w, h) { const p = (embLock[which] || Promise.resolve()).then(() => embOpen1(which, w, h)); embLock[which] = p.catch(() => {}); return p; }
-async function embOpen1(which, w, h) {
+function embOpen(key, w, h) { const p = (embLock[key] || Promise.resolve()).then(() => embOpen1(key, w, h)); embLock[key] = p.catch(() => {}); return p; }
+async function embOpen1(key, w, h) {
+  const which = embBase(key);
+  // Máximo 4 vistas a la vez: se cierra la que lleva más tiempo sin usarse.
+  const open = Object.values(embs).filter(x => x.targetId && x.key !== key);
+  if (open.length >= 4) await embClose(open.sort((a, b) => a.seenAt - b.seenAt)[0].key);
   if (!EMB_CSS[which]) return { ok: false };
-  const c = readCfg(), user = c.channels?.tiktok, e = embOf(which);
+  const c = readCfg(), user = c.channels?.tiktok, e = embOf(key);
   if (!user) return { ok: false, error: "sin usuario" };
   w = Math.max(240, Math.min(1600, Math.round(w || 900))); h = Math.max(240, Math.min(1400, Math.round(h || 700)));
   e.seenAt = Date.now();
@@ -313,7 +319,7 @@ async function embOpen1(which, w, h) {
   // La página completa necesita ~960 px de ancho: se dibuja más grande y se escala al recuadro. El chat solo, tal cual.
   // El chat solo: TikTok lo esconde si la página es angosta; se dibuja a 1000 px y se amplía con zoom (--pz) para que se lea grande.
   const k = Math.max(1, (which === "live" ? 960 : 1000) / w), vw = Math.round(w * k), vh = Math.round(h * k);
-  e.key = Math.round(w) + "x" + Math.round(h);  // tamaño del recuadro que pidió el panel (si otro lo cambia, el panel se reajusta)
+  e.sizeKey = Math.round(w) + "x" + Math.round(h);  // tamaño del recuadro que pidió el panel (si otro lo cambia, el panel se reajusta)
   if (e.w !== vw || e.h !== vh) {
     e.w = vw; e.h = vh;
     if (which === "chat") {
@@ -333,7 +339,7 @@ setTimeout(async () => { try { const port = readCfg().tiktokCdpPort || 9333, now
 // Sin nadie mirando 20 s, se cierra (no gasta CPU). Si se va a otro directo, regresa a tu LIVE a los 10 s.
 setInterval(() => {
   for (const e of Object.values(embs)) {
-    if (e.targetId && Date.now() - e.seenAt > 20000) { embClose(e.which); continue; }
+    if (e.targetId && Date.now() - e.seenAt > 20000) { embClose(e.key); continue; }
     if (e.targetId && awayFromLive(e.url)) {
       if (!e.awaySince) e.awaySince = Date.now();
       else if (Date.now() - e.awaySince > 10000) { e.awaySince = 0; embCall(e, "Page.navigate", { url: myLive() + (e.which === "chat" ? "&v=chat" : "") }, e.sid); }
@@ -344,8 +350,8 @@ setInterval(() => {
   }
 }, 2000);
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
-async function embInput(which, b) {
-  const e = embOf(which);
+async function embInput(key, b) {
+  const e = embOf(key), which = e.which;
   if (!e.sid) return { ok: false };
   e.seenAt = Date.now();
   const x = Number(b.x) || 0, y = Number(b.y) || 0, sid = e.sid;
@@ -487,10 +493,10 @@ http.createServer(async (req, res) => {
     return send(res, 200, st);
   }
   if (u.pathname.startsWith("/api/tiktok/embed")) {
-    const which = b.which === "chat" ? "chat" : "live", e = embOf(which);
-    if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(which), { ok: true }) : await embOpen(which, b.w, b.h));
-    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: !/^about:/.test(e.url || "about:") && awayFromLive(e.url), off: (e.offN || 0) >= 3, key: e.key || "" } : { ok: false }); }
-    if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(which, b));
+    const which = b.which === "chat" ? "chat" : "live", cid = String(b.cid || "").replace(/[^a-z0-9]/gi, "").slice(0, 12), key = cid ? `${which}@${cid}` : which, e = embOf(key);
+    if (u.pathname === "/api/tiktok/embed") return send(res, 200, b.close ? (await embClose(key), { ok: true }) : await embOpen(key, b.w, b.h));
+    if (u.pathname === "/api/tiktok/embed/frame") { e.seenAt = Date.now(); return send(res, 200, e.frame ? { ok: true, img: e.frame, away: !/^about:/.test(e.url || "about:") && awayFromLive(e.url), off: (e.offN || 0) >= 3, key: e.sizeKey || "" } : { ok: false }); }
+    if (u.pathname === "/api/tiktok/embed/input") return send(res, 200, await embInput(key, b));
   }
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});

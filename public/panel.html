@@ -109,6 +109,7 @@
   .chatbox{height:360px;overflow-y:auto;background:#0b0d08;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
   .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center}
   .ttchat{position:relative;background:#000;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;outline:none}
+  .pl .mini{white-space:nowrap}
   .ttoff{position:absolute;left:10px;right:10px;bottom:70px;z-index:3;padding:10px 12px;border-radius:8px;background:rgba(20,26,14,.94);border:1px solid #9bb05a;color:#e6efc9;font:600 13px/1.35 system-ui,sans-serif;text-align:center;pointer-events:none}
   .ttchat[hidden]{display:none}.ttchat:focus{border-color:#c9dc8a}
   .ttchat img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;cursor:pointer}
@@ -155,6 +156,7 @@
   body.lay-h #aChat{position:sticky;top:76px;height:calc(100vh - 100px);display:flex;flex-direction:column}
   body.lay-h #aChat .chatbox,body.lay-h #aChat .kchat{flex:1;height:auto;min-height:200px}
   body.lay-h .stats{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:1500px){body.lay-h main{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(300px,.8fr)}}
   body.lay-h .prevs{grid-template-columns:minmax(120px,30%) 1fr}
   body.lay-h .pbox.v{aspect-ratio:auto;height:min(52vh,520px)}
   body.lay-h .pub.tt{height:min(70vh,700px)}
@@ -732,20 +734,22 @@ $("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?chan
 $("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
 // TikTok dentro del panel: su página real, ajustada al tamaño del recuadro e interactiva
 // (tocar, rueda, teclado y pegar). "live" = video + chat en "Así te ve tu público"; "chat" = pestaña TikTok de Comentarios.
+// Id de esta pestaña del panel: cada panel abierto tiene su propia vista de TikTok.
+const CID = sessionStorage.getItem("cid") || (sessionStorage.setItem("cid", Math.random().toString(36).slice(2, 10)), sessionStorage.getItem("cid"));
 function ttEmbed(which, box, img, msg){
   const E = { timer: null, busy: false, size: "", v: { w: 0, h: 0 } };
   const say = t => { img.hidden = true; msg.hidden = false; msg.textContent = t; };
   async function fit(){
     const r = box.getBoundingClientRect(), key = Math.round(r.width) + "x" + Math.round(r.height);
     if (!r.width || key === E.size) return; E.size = key;
-    const x = await api("/api/tiktok/embed", { which, w: r.width, h: r.height });
+    const x = await api("/api/tiktok/embed", { which, cid: CID, w: r.width, h: r.height });
     if (x && x.ok) E.v = { w: x.vw, h: x.vh };
     else { E.size = ""; say(x && x.error === "nochat" ? "Abriendo TikTok… (espera unos segundos)" : "No pude abrir TikTok."); }
   }
   function home(away){
     let b = box.querySelector(".tthome");
     if (!away) { b && b.remove(); return; }
-    if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { which, kind: "home" }); }; box.appendChild(b); }
+    if (!b) { b = document.createElement("button"); b.className = "st tthome"; b.textContent = "↩ Volver a mi LIVE"; b.onclick = e => { e.stopPropagation(); api("/api/tiktok/embed/input", { which, cid: CID, kind: "home" }); }; box.appendChild(b); }
   }
   // Sin LIVE, TikTok pone "Comentarios desactivados" y no deja escribir: se avisa.
   function offNote(off){
@@ -760,23 +764,23 @@ function ttEmbed(which, box, img, msg){
       if (E.busy || document.hidden) return; E.busy = true;
       try {
         if (!E.size) await fit();
-        const r = await api("/api/tiktok/embed/frame", { which });
+        const r = await api("/api/tiktok/embed/frame", { which, cid: CID });
         if (!E.timer) return;
-        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); if (r.key && E.size && r.key !== E.size) E.size = ""; }
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); img.style.objectFit = r.key && E.size && r.key !== E.size ? "contain" : "fill"; }  // si otro panel abierto cambió el tamaño, no se deforma
       } finally { E.busy = false; }
     }, 70);
   };
-  E.stop = (close) => { clearInterval(E.timer); E.timer = null; E.size = ""; box.classList.remove("emb"); box.removeAttribute("tabindex"); home(false); offNote(false); img.hidden = true; img.removeAttribute("src"); if (close) api("/api/tiktok/embed", { which, close: true }); };
+  E.stop = (close) => { clearInterval(E.timer); E.timer = null; E.size = ""; box.classList.remove("emb"); box.removeAttribute("tabindex"); home(false); offNote(false); img.hidden = true; img.removeAttribute("src"); if (close) api("/api/tiktok/embed", { which, cid: CID, close: true }); };
   E.on = () => !!E.timer;
   const pt = e => { const r = img.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * E.v.w, y: (e.clientY - r.top) / r.height * E.v.h }; };
-  img.addEventListener("click", e => { if (!E.timer) return; box.focus(); api("/api/tiktok/embed/input", { which, kind: "click", ...pt(e) }); });
-  img.addEventListener("wheel", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, kind: "wheel", dy: e.deltaY, ...pt(e) }); }, { passive: false });
+  img.addEventListener("click", e => { if (!E.timer) return; box.focus(); api("/api/tiktok/embed/input", { which, cid: CID, kind: "click", ...pt(e) }); });
+  img.addEventListener("wheel", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, cid: CID, kind: "wheel", dy: e.deltaY, ...pt(e) }); }, { passive: false });
   box.addEventListener("keydown", e => {
     if (!E.timer || e.metaKey || e.ctrlKey) return;
     e.preventDefault(); e.stopPropagation();
-    api("/api/tiktok/embed/input", e.key.length === 1 ? { which, kind: "text", text: e.key } : { which, kind: "key", key: e.key });
+    api("/api/tiktok/embed/input", e.key.length === 1 ? { which, cid: CID, kind: "text", text: e.key } : { which, cid: CID, kind: "key", key: e.key });
   });
-  box.addEventListener("paste", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, kind: "text", text: e.clipboardData.getData("text") }); });
+  box.addEventListener("paste", e => { if (!E.timer) return; e.preventDefault(); api("/api/tiktok/embed/input", { which, cid: CID, kind: "text", text: e.clipboardData.getData("text") }); });
   // Se reajusta cuando cambia el tamaño del recuadro (ventana, Vertical/Horizontal, pantalla de otro usuario).
   let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (E.timer) E.size = ""; }, 300); }).observe(box);
   return E;
