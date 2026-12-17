@@ -15,6 +15,7 @@ Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas n
 - **Así te ve tu público:** el reproductor real de Twitch o Kick dentro del panel, con el mismo retraso que la gente. Carga solo cuando lo pides. TikTok se abre en una ventana aparte.
 - **Privacidad:** un toque oculta la cámara y silencia el micrófono.
 - **Pausa:** cambia a tu escena de "Ya vuelvo" y regresa.
+- **Monitor vertical u horizontal:** el diseño se acomoda solo (Auto) o eliges Vertical / Horizontal arriba a la derecha.
 - **Configurable:** el asistente de ⚙ Ajustes lee tus escenas, fuentes y perfiles de OBS. Nada está fijo en el código.
 - **Tus claves no se exponen:** el servidor bloquea las peticiones que leen o cambian la clave de transmisión.
 

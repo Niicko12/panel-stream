@@ -107,20 +107,44 @@
   .pub iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   .pub .pe{position:absolute}
   .kchat{height:360px;width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#0b0d08}
+  /* ---- diseños ---- */
+  main{display:grid;gap:14px;padding:14px 16px 30px;max-width:none}
+  main>section{grid-column:auto;margin:0}
+  #aDest{grid-area:dest}#aPrev{grid-area:prev}#aSalud{grid-area:salud}#aCtrl{grid-area:ctrl}#aAudio{grid-area:audio}#aChat{grid-area:chat}#aPub{grid-area:pub}
+  body.lay-h main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(300px,.8fr);grid-template-areas:"dest dest chat" "prev prev chat" "salud ctrl chat" "pub audio chat";align-items:start}
+  body.lay-h #aChat{position:sticky;top:76px;height:calc(100vh - 100px);display:flex;flex-direction:column}
+  body.lay-h #aChat .chatbox,body.lay-h #aChat .kchat{flex:1;height:auto;min-height:200px}
+  body.lay-v main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"dest dest" "salud salud" "prev prev" "ctrl audio" "chat chat" "pub pub";max-width:1100px;margin:0 auto}
+  body.lay-v .stats{grid-template-columns:repeat(6,1fr)}
+  body.lay-v #aChat .chatbox,body.lay-v #aChat .kchat{height:52vh}
+  body.lay-v .prevs{grid-template-columns:minmax(140px,26%) 1fr}
+  body.lay-v .pbox.v{max-height:46vh;aspect-ratio:auto;height:46vh}
+  @media (max-width:760px){body.lay-v main,body.lay-h main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}body.lay-h #aChat{position:static;height:auto}body .stats{grid-template-columns:repeat(3,1fr)}}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
+  .seg button.sel{background:var(--olive-d);color:#fff}
+  @media (max-width:900px){.seg{display:none}}
+  section{padding:12px 14px 14px}
+  h2{font-size:18px;margin-bottom:2px}
+  .help{font-size:12px;margin-bottom:10px}
+  .tog{padding:8px 12px;margin-bottom:6px}
+  .stat{padding:7px}
+  .stat b{font-size:22px}
 </style>
 </head>
 <body>
 <header>
   <h1 class="st" id="title">Panel Stream</h1>
   <div class="chips" id="chips"></div>
+  <div class="seg" id="layoutSeg" title="Diseño de la pantalla"><button data-l="auto">Auto</button><button data-l="v">▯ Vertical</button><button data-l="h">▭ Horizontal</button></div>
   <button class="mini" id="btnCfg" title="Ajustes">⚙ Ajustes</button>
 </header>
 <div class="hz"></div>
 
 <main>
-  <section>
-    <h2 class="st">1 · ¿Dónde vas a transmitir?</h2>
-    <p class="help">Toca para marcar. <b>TikTok</b> sale por su app (TikTok LIVE Studio). <b>Twitch y Kick</b> salen por OBS, y OBS solo puede enviar a <b>uno a la vez</b>.</p>
+  <section id="aDest">
+    <h2 class="st">Transmitir</h2>
+    <p class="help">Marca dónde quieres salir. Twitch y Kick van por OBS: <b>uno a la vez</b>.</p>
     <div class="dests">
       <button class="dest" id="dTikTok">
         <div class="t st"><span class="dot" id="xTikTok"></span>TikTok<span class="ck"></span></div>
@@ -145,11 +169,11 @@
       <button class="big st go" id="bStart">▶ Iniciar</button>
       <button class="big st stop" id="bStop">■ Terminar todo</button>
     </div>
-    <p class="help" style="margin:8px 0 0">Iniciar y terminar piden <b>dos toques</b> para que nunca salgas en vivo por accidente.</p>
+    <p class="help" style="margin:8px 0 0">Iniciar y terminar piden <b>dos toques</b>.</p>
   </section>
 
-  <section class="c8">
-    <h2 class="st">2 · Lo que ve tu público</h2>
+  <section id="aPrev">
+    <h2 class="st">Vista previa</h2>
     <p class="help">"Video fluido" muestra video real a 30 fps. Sin él se ven fotos cada 3 segundos. Apágala si tu Mac va lenta: la vista previa también gasta.</p>
     <div class="prevs">
       <div>
@@ -164,8 +188,8 @@
     <label class="help" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cPrev"> Mostrar vista previa</label>
   </section>
 
-  <section class="c4">
-    <h2 class="st">3 · Salud del stream</h2>
+  <section id="aSalud">
+    <h2 class="st">Salud del stream</h2>
     <p class="help">Verde = bien. Rojo = tu público ve cortes.</p>
     <div class="stats">
       <div class="stat"><b id="hTime">--</b><small>En vivo</small></div>
@@ -179,22 +203,22 @@
     <button class="st" id="bRec" style="width:100%">● Grabar</button>
   </section>
 
-  <section class="c6">
-    <h2 class="st">4 · Controles rápidos</h2>
-    <p class="help">Afectan a OBS (Twitch/Kick). TikTok se controla en su app.</p>
+  <section id="aCtrl">
+    <h2 class="st">Escena</h2>
+    <p class="help">Lo que se ve en Twitch/Kick. TikTok se ajusta en su app.</p>
     <div class="quick">
       <button class="st" id="qPriv">🙈 Privacidad</button>
       <button class="st" id="qBrb">☕ Pausa</button>
     </div>
     <div id="videoList"></div>
   </section>
-  <section class="c6">
-    <h2 class="st">5 · Audio</h2>
+  <section id="aAudio">
+    <h2 class="st">Audio</h2>
     <p class="help">ON = tu público lo escucha.</p>
     <div id="audioList"></div>
   </section>
-  <section class="c6">
-    <h2 class="st">6 · Comentarios</h2>
+  <section id="aChat">
+    <h2 class="st">Comentarios</h2>
     <p class="help">Lo que escribe tu público, en una sola lista. Solo texto: casi no gasta.</p>
     <div class="filters" id="chatFil">
       <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
@@ -203,8 +227,8 @@
     <iframe class="kchat" id="kChat" hidden title="Chat de Kick"></iframe>
     <p class="help" id="chatNote" style="margin:8px 0 0"></p>
   </section>
-  <section class="c6">
-    <h2 class="st">7 · Así te ve tu público</h2>
+  <section id="aPub">
+    <h2 class="st">Así te ve tu público</h2>
     <p class="help">El reproductor real, con el retraso que tiene la gente (5 a 10 s). Carga solo cuando lo pides.</p>
     <div class="row">
       <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok ↗</button><button class="st" id="pubOff">Cerrar</button>
@@ -580,6 +604,16 @@ $("#pubTw").onclick = () => chan("twitch") ? pub("https://player.twitch.tv/?chan
 $("#pubKi").onclick = () => chan("kick") ? pub("https://player.kick.com/" + encodeURIComponent(chan("kick")) + "?muted=true") : pub(null, "Pon tu canal de Kick en ⚙ Ajustes.");
 $("#pubTT").onclick = () => chan("tiktok") ? window.open("https://www.tiktok.com/@" + encodeURIComponent(chan("tiktok")) + "/live", "tiktoklive", "width=480,height=860") : toast("Pon tu usuario de TikTok en ⚙ Ajustes");
 $("#pubOff").onclick = () => pub(null, "Reproductor cerrado.");
+
+// ---------- diseño (auto / vertical / horizontal) ----------
+let layout = localStorage.getItem("layout") || "auto";
+function applyLayout(){
+  const v = layout === "v" || (layout === "auto" && innerHeight > innerWidth * 1.05);
+  document.body.classList.toggle("lay-v", v); document.body.classList.toggle("lay-h", !v);
+  document.querySelectorAll("#layoutSeg button").forEach(b => b.classList.toggle("sel", b.dataset.l === layout));
+}
+document.querySelectorAll("#layoutSeg button").forEach(b => b.onclick = () => { layout = b.dataset.l; localStorage.setItem("layout", layout); applyLayout(); });
+addEventListener("resize", applyLayout); applyLayout();
 
 (async () => {
   cfg = await api("/api/config/get");
