@@ -199,14 +199,27 @@ const cdp = (method, params = {}) => new Promise(res => {
 });
 async function ttFrame() {
   if (!ttWs || ttWs.readyState !== 1) await tiktokChatPoll();
-  if (!ttWs || ttWs.readyState !== 1) return { ok: false, error: "nochat" };
+  if (!ttWs || ttWs.readyState !== 1) { openTtChat(); return { ok: false, error: "nochat" }; }
   const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const v=[...document.querySelectorAll("video")].map(v=>[v,v.getBoundingClientRect()]).filter(([v,b])=>b.width>50&&b.height>50).sort((a,b)=>b[1].width*b[1].height-a[1].width*a[1].height)[0];if(!v)return null;const b=v[1];return{x:b.x+scrollX,y:b.y+scrollY,w:b.width,h:b.height,live:!v[0].paused}})()` });
-  const b = r?.result?.value;
-  if (!b) return { ok: false, error: "offline" };
+  let b = r?.result?.value, live = true;
+  if (!b) { // sin LIVE: se muestra la página de TikTok tal cual (su aviso de "LIVE finalizado", perfil, etc.)
+    const v = await cdp("Runtime.evaluate", { returnByValue: true, expression: "({x:scrollX,y:scrollY,w:innerWidth,h:innerHeight})" });
+    b = v?.result?.value; live = false;
+    if (!b) return { ok: false, error: "sin imagen" };
+  }
   const scale = Math.min(1, 540 / b.h);
   const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality: 70, clip: { x: b.x, y: b.y, width: b.w, height: b.h, scale } });
   if (!shot?.data) return { ok: false, error: "sin imagen" };
-  return { ok: true, img: "data:image/jpeg;base64," + shot.data, w: b.w, h: b.h };
+  return { ok: true, live, img: "data:image/jpeg;base64," + shot.data, w: b.w, h: b.h };
+}
+// Si la ventana de chat de TikTok no está abierta, se abre (máx. una vez cada 30 s).
+let ttOpenAt = 0;
+function openTtChat() {
+  const c = readCfg(), user = c.channels?.tiktok;
+  if (!user || Date.now() - ttOpenAt < 30000) return;
+  ttOpenAt = Date.now();
+  execFile("open", ["-na", "Google Chrome", "--args", `--user-data-dir=${HOME}/Library/Application Support/ChatTikTok`, "--mute-audio",
+    `--remote-debugging-port=${c.tiktokCdpPort || 9333}`, "--no-first-run", `--app=https://www.tiktok.com/@${encodeURIComponent(user)}/live`], () => {});
 }
 
 
