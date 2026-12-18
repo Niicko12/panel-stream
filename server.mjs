@@ -336,6 +336,16 @@ async function embOpen1(key, w, h) {
 // Al arrancar el servidor, cierra las pestañas del panel que hayan quedado de antes (por id guardado o por la marca de la URL).
 const EMB_OLD = embIds();  // leído al arrancar, antes de abrir ninguna pestaña nueva
 setTimeout(async () => { try { const port = readCfg().tiktokCdpPort || 9333, now = Object.values(embs).map(e => e.targetId); for (const t of await (await fetch(`http://127.0.0.1:${port}/json`)).json()) if (t.type === "page" && !now.includes(t.id) && (EMB_OLD.includes(t.id) || /[?&]panel=1/.test(t.url))) await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`); } catch {} embIdsSave(); }, 1500);
+// Recarga una pestaña del panel (TikTok no siempre reconecta el chat por sí solo).
+function embReload(e, why) { e.reloadAt = Date.now(); console.log(new Date().toLocaleTimeString(), `pestaña ${e.key}: recargando (${why})`); embCall(e, "Page.reload", { ignoreCache: false }, e.sid); }
+// Cuando empieza un LIVE nuevo, las pestañas abiertas antes siguen en la sala vieja y no reciben comentarios: se recargan.
+let ttLiveWas = null;
+setInterval(async () => {
+  if (!Object.values(embs).some(e => e.sid)) return;
+  const live = !!(await ttStatus()).live;
+  if (ttLiveWas === false && live) setTimeout(() => { for (const e of Object.values(embs)) if (e.sid) embReload(e, "LIVE nuevo"); }, 8000);
+  ttLiveWas = live;
+}, 5000);
 // Sin nadie mirando 20 s, se cierra (no gasta CPU). Si se va a otro directo, regresa a tu LIVE a los 10 s.
 setInterval(() => {
   for (const e of Object.values(embs)) {
@@ -345,7 +355,13 @@ setInterval(() => {
       else if (Date.now() - e.awaySince > 10000) { e.awaySince = 0; embCall(e, "Page.navigate", { url: myLive() + (e.which === "chat" ? "&v=chat" : "") }, e.sid); }
     } else e.awaySince = 0;
     // ¿Tu LIVE está apagado? (sin video, TikTok desactiva los comentarios y no deja escribir)
-    if (e.sid && !awayFromLive(e.url)) embCall(e, "Runtime.evaluate", { expression: `document.querySelectorAll("video").length`, returnByValue: true }, e.sid).then(r => { const n = r?.result?.value; if (typeof n === "number") e.offN = n ? 0 : (e.offN || 0) + 1; }).catch(() => {});
+    // Además se cuentan las filas del chat: si estás EN VIVO y la pestaña lleva 30 s sin ninguna, se quedó desconectada → se recarga.
+    if (e.sid && !awayFromLive(e.url)) embCall(e, "Runtime.evaluate", { expression: `[document.querySelectorAll("video").length, document.querySelectorAll('[data-e2e="live-chat-container"] [data-index]').length]`, returnByValue: true }, e.sid).then(r => {
+      const [n, rows] = r?.result?.value || []; if (typeof n !== "number") return;
+      e.offN = n ? 0 : (e.offN || 0) + 1;
+      e.emptyN = ttCache.v?.live && rows <= 1 ? (e.emptyN || 0) + 1 : 0;
+      if (e.emptyN >= 15 && Date.now() - (e.reloadAt || 0) > 60000) { e.emptyN = 0; embReload(e, "chat vacío"); }
+    }).catch(() => {});
     else e.offN = 0;
   }
 }, 2000);
