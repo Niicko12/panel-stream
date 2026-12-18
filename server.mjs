@@ -286,7 +286,7 @@ async function embOpen1(key, w, h) {
   w = Math.max(240, Math.min(1600, Math.round(w || 900))); h = Math.max(240, Math.min(2200, Math.round(h || 700)));  // hasta 2200: columnas de comentarios altas (pantallas verticales)
   e.seenAt = Date.now();
   if (!e.ws || e.ws.readyState !== 1) {
-    let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { openTtChat(true); return { ok: false, error: "nochat" }; }
+    let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { return { ok: false, error: "nochat" }; }  // no se abre nada solo: solo el botón 📱 TikTok abre la ventana
     e.ws = new WebSocket(v.webSocketDebuggerUrl);
     await new Promise((r, j) => { e.ws.onopen = r; e.ws.onerror = j; }).catch(() => {});
     if (e.ws.readyState !== 1) { e.ws = null; return { ok: false, error: "nochat" }; }
@@ -388,7 +388,7 @@ async function embInput(key, b) {
   return { ok: true };
 }
 // Ventana de chat de TikTok (Chrome aparte). Ya NO se abre al arrancar el panel: se abre cuando empiezas un LIVE
-// (Ajustes → "Ventana de TikTok"), con el botón del panel, o minimizada cuando el panel muestra TikTok por dentro.
+// solo con el botón 📱 TikTok (o al empezar el LIVE si en Ajustes eliges "Abrir sola al iniciar el LIVE").
 let ttOpenAt = 0;
 const ttCdp = () => `http://127.0.0.1:${readCfg().tiktokCdpPort || 9333}`;
 const ttChatUp = async () => { try { return (await (await fetch(`${ttCdp()}/json/version`)).json()).webSocketDebuggerUrl || ""; } catch { return ""; } };
@@ -430,7 +430,7 @@ async function ttChatShow() {
 let ttAutoWas = null, ttLiveN = 0;
 setInterval(async () => {
   const c = readCfg();
-  if (!c.channels?.tiktok || c.ttWindow === "button" || c.destinos?.tiktok?.enabled === false) { ttAutoWas = null; return; }
+  if (!c.channels?.tiktok || c.ttWindow !== "live" || c.destinos?.tiktok?.enabled === false) { ttAutoWas = null; return; }
   const live = !!(await ttStatus()).live;
   ttLiveN = live ? ttLiveN + 1 : 0;  // dos lecturas seguidas (10 s) para no abrirla por un parpadeo
   if (live && ttLiveN === 2 && !(await ttChatUp())) { console.log(new Date().toLocaleTimeString(), "LIVE de TikTok detectado: abriendo la ventana de chat"); ttOpenAt = 0; openTtChat(false); }
@@ -592,7 +592,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/config/set") {
     // Nombres de canal: solo letras, números, punto, guion y guion bajo (van dentro de URLs y del código de la página de TikTok).
     if (b.channels && typeof b.channels === "object") for (const k of Object.keys(b.channels)) b.channels[k] = String(b.channels[k] || "").trim().replace(/^@/, "").replace(/[^\w.\-]/g, "").slice(0, 40);
-    if (b.ttWindow != null) b.ttWindow = b.ttWindow === "button" ? "button" : "live";
+    if (b.ttWindow != null) b.ttWindow = b.ttWindow === "live" ? "live" : "button";
     if (b.tiktokCdpPort != null) b.tiktokCdpPort = Math.min(65535, Math.max(1024, Number(b.tiktokCdpPort) || 9333));
     fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2), { mode: 0o600 }); return send(res, 200, readCfg());
   }
