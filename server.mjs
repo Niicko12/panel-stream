@@ -441,12 +441,14 @@ async function salidasAudio() {
   const out = await new Promise(r => execFile("/usr/bin/say", ["-a", "?"], (e, so) => r(so || "")));
   return [...new Set(out.split("\n").map(l => l.replace(/^\s*\d+\s+/, "").trim()).filter(n => n && !/teams|zoom|blackhole|virtual/i.test(n)))];
 }
+// macOS "say -a" se cae si recibe el nombre de la salida: hay que darle su número.
+const sayDev = name => new Promise(r => { if (!name) return r(""); execFile("/usr/bin/say", ["-a", "?"], (e, so) => { const l = String(so || "").split("\n").find(x => x.replace(/^\s*\d+\s+/, "").trim() === name); r(l ? l.trim().split(/\s+/)[0] : ""); }); });
 // Suena el aviso y la voz por la salida elegida (si no está conectada, por la de la Mac).
 function probarVoz(st) {
   const dev = st.salida || "";
   const aviso = () => dev ? execFile("/opt/homebrew/bin/play", ["-q", "-v", "0.6", "/System/Library/Sounds/Pop.aiff"], { env: { ...process.env, AUDIODEV: dev } }, e => e && execFile("/usr/bin/afplay", ["-v", "0.6", "/System/Library/Sounds/Pop.aiff"], () => {}))
     : execFile("/usr/bin/afplay", ["-v", "0.6", "/System/Library/Sounds/Pop.aiff"], () => {});
-  const voz = () => execFile("/usr/bin/say", [...(dev ? ["-a", dev] : []), "-r", "185", "Prueba. Así se escuchan los comentarios."], e => e && dev && execFile("/usr/bin/say", ["-r", "185", "Prueba. Así se escuchan los comentarios."], () => {}));
+  const voz = async () => { const id = await sayDev(dev); execFile("/usr/bin/say", [...(id ? ["-a", id] : []), "-r", "185", "Prueba. Así se escuchan los comentarios."], () => {}); };
   if (st.sonido) aviso();
   if (st.voz) setTimeout(voz, st.sonido ? 600 : 0);
   if (!st.sonido && !st.voz) aviso();
