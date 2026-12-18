@@ -332,7 +332,7 @@
     <h2 class="st">Así te ve tu público</h2>
     <p class="help">El reproductor real, con el retraso que tiene la gente (5 a 10 s). Carga solo cuando lo pides.</p>
     <div class="row">
-      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok</button><button class="st" id="pubWin" title="Abre la ventana aparte de TikTok (o la trae al frente)">↗ Ventana TikTok</button><button class="st" id="pubOff">Cerrar</button>
+      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok</button><button class="st" id="pubOff">Cerrar</button>
     </div>
     <div class="pub"><span class="pe" id="pubMsg">Elige una plataforma. Si no estás en vivo, se verá "fuera de línea".</span><iframe id="pubFrame" hidden allow="autoplay; fullscreen" title="Reproductor"></iframe><img id="pubImg" hidden alt="TikTok en vivo"></div>
   </section>
@@ -851,9 +851,8 @@ $("#pubTT").onclick = async () => {
   $(".pub").classList.add("tt");
   embLive.start();
 };
-$("#pubWin").onclick = async () => { if (!chan("tiktok")) return toast("Pon tu usuario de TikTok en ⚙ Ajustes"); const r = await api("/api/tiktok/window"); toast(r ? r.msg : "No pude abrir la ventana"); };
 // 📱 TikTok (arriba): abre tu LIVE de TikTok en su propia ventana (o la trae al frente si ya está abierta).
-$("#btnTT").onclick = () => { if (!chan("tiktok")) { toast("Pon tu usuario de TikTok en ⚙ Ajustes"); return openCfg(); } $("#pubWin").onclick(); };
+$("#btnTT").onclick = async () => { if (!chan("tiktok")) { toast("Pon tu usuario de TikTok en ⚙ Ajustes"); return openCfg(); } const r = await api("/api/tiktok/window"); toast(r ? r.msg : "No pude abrir la ventana de TikTok"); };
 $("#pubOff").onclick = () => { if (embLive.on()) embLive.stop(true); pub(null, "Reproductor cerrado."); };
 
 // ---------- diseño (auto / vertical / horizontal) ----------
