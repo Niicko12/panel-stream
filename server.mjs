@@ -243,9 +243,11 @@ async function ttInput(b) {
 // ---------- TikTok dentro del panel ----------
 // Pestañas aparte (ventana minimizada, misma sesión que la ventana de chat) del tamaño exacto de cada recuadro
 // del panel; su imagen se transmite (~15 cuadros/s) y los clics, la rueda y el teclado regresan a ellas.
-//  live = tu LIVE completo (video + chat) · chat = solo el chat de TikTok, a lo ancho del recuadro.
+//  live = solo el video de tu LIVE · chat = solo el chat de TikTok, a lo ancho del recuadro.
 const EMB_CSS = {
-  live: `#tiktok-live-main-container-id > div > div:first-child{display:none!important}[data-e2e="live-second-screen-container"]{display:none!important}`,
+  // "Así te ve tu público": SOLO el video (sin la columna de comentarios ni espectadores; los comentarios van en su propio recuadro).
+  live: `#tiktok-live-main-container-id > div > div:first-child,[data-e2e="live-second-screen-container"],[data-e2e="public-screen-container"]{display:none!important}
+         [data-e2e="live-content-container"]{width:100vw!important;max-width:none!important;flex:1 1 auto!important;margin:0!important}html,body{overflow:hidden!important}`,
   chat: `#tiktok-live-main-container-id > div > div:first-child,[data-e2e="live-content-container"],[data-e2e="live-second-screen-container"]{display:none!important}
          [data-e2e="public-screen-container"]{zoom:var(--pz,1);width:calc(100vw / var(--pz,1))!important;max-width:none!important;height:calc(100vh / var(--pz,1))!important;margin:0!important;left:0!important;top:0!important;position:fixed!important;border-radius:0!important;z-index:99}
          [data-e2e="public-screen-container"] *{max-width:none}html,body{overflow:hidden!important}`

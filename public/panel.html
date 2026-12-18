@@ -825,7 +825,7 @@ function ttEmbed(which, box, img, msg){
         if (!E.size) await fit();
         const r = await api("/api/tiktok/embed/frame", { which, cid: CID });
         if (!E.timer) return;
-        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(r.off && !r.away); img.style.objectFit = r.key && E.size && r.key !== E.size ? "contain" : "fill"; }
+        if (r && r.ok) { img.src = "data:image/jpeg;base64," + r.img; img.hidden = false; msg.hidden = true; home(r.away); offNote(which === "chat" && r.off && !r.away);  // el aviso de "no puedes comentar" solo va en el chat img.style.objectFit = r.key && E.size && r.key !== E.size ? "contain" : "fill"; }
         else if (r && r.closed) E.size = "";  // la vista se cerró (reinicio del servidor, 20 s sin uso): se vuelve a abrir  // si otro panel abierto cambió el tamaño, no se deforma
       } finally { E.busy = false; }
     }, 70);
