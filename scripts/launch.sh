@@ -14,13 +14,8 @@ if ! curl -s --max-time 1 -o /dev/null "$URL"; then
   for i in {1..40}; do curl -s --max-time 1 -o /dev/null "$URL" && break; sleep 0.25; done
 fi
 
-# 2) Ventana de comentarios de TikTok (solo si pusiste tu usuario en Ajustes)
-TT="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("channels",{}).get("tiktok",""))' "$ROOT/panel-config.json" 2>/dev/null)"
-CDP="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("tiktokCdpPort",9333))' "$ROOT/panel-config.json" 2>/dev/null)"
-if [ -n "$TT" ] && ! curl -s --max-time 1 "localhost:${CDP:-9333}/json" | grep -q '"type": "page"'; then
-  open -na "Google Chrome" --args --user-data-dir="$HOME/Library/Application Support/PanelStream-TikTokChat" \
-    --mute-audio --remote-debugging-port="${CDP:-9333}" --no-first-run --app="https://www.tiktok.com/@$TT/live"
-fi
+# 2) La ventana de comentarios de TikTok ya no se abre aquí: el panel la abre sola al empezar tu LIVE
+#    (o con el botón "📱 TikTok"). Así no estorba al arrancar.
 
 # 3) El panel, en una pestaña normal del navegador predeterminado
 open "$URL"

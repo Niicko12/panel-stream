@@ -169,6 +169,19 @@
   .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
   .seg button.sel{background:var(--olive-d);color:#fff}
   @media (max-width:900px){.seg{display:none}}
+  /* Tamaño del panel (⚙ Ajustes → Pantalla), por dispositivo. La columna de comentarios compensa el zoom. */
+  html{zoom:var(--z,1)}
+  body.lay-v #aChat,body.lay-h #aChat{height:calc((100vh - 100px) / var(--z,1))}
+  body.compact section{padding:8px 10px 10px}body.compact main{gap:8px;padding:8px 10px 20px}body.compact .help{display:none}
+  body.compact #aChat .help#chatNote{display:block}
+  body.chat-left.lay-v main{grid-template-columns:minmax(330px,.9fr) minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"chat dest dest" "chat prev prev" "chat salud ctrl" "chat pub audio"}
+  body.chat-left.lay-h main{grid-template-columns:minmax(320px,.85fr) minmax(0,1fr) minmax(0,1.25fr);grid-template-areas:"chat dest prev" "chat salud prev" "chat ctrl pub" "chat audio pub"}
+  @media (max-width:760px){body.chat-left.lay-h main,body.chat-left.lay-v main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}}
+  .ttidle{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:14px;max-width:320px}
+  .ttidle[hidden]{display:none}
+  header .mini{white-space:nowrap}
+  @media (max-width:560px){header{gap:8px;padding:10px 12px;flex-wrap:wrap}header h1{font-size:22px}.chips{order:3;width:100%;margin-left:0}}
+  .pubrow{display:flex;gap:6px;flex-wrap:wrap}
   section{padding:12px 14px 14px}
   h2{font-size:18px;margin-bottom:2px}
   .help{font-size:12px;margin-bottom:10px}
@@ -200,6 +213,7 @@
   <h1 class="st" id="title">Panel Stream</h1>
   <div class="chips" id="chips"></div>
   <div class="seg" id="layoutSeg" title="Diseño de la pantalla"><button data-l="auto">Auto</button><button data-l="v">▯ Vertical</button><button data-l="h">▭ Horizontal</button></div>
+  <button class="mini" id="btnTT" title="Ver tu LIVE de TikTok como lo ve tu público, aquí dentro del panel (puedes tocar y escribir)" hidden>📱 TikTok</button>
   <button class="mini" id="btnCfg" title="Ajustes">⚙ Ajustes</button>
 </header>
 <div class="hz"></div>
@@ -298,14 +312,14 @@
       <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
     </div>
     <div class="chatbox" id="chatBox"><div class="help" id="chatEmpty">Esperando comentarios…</div></div>
-    <iframe class="kchat" id="kChat" hidden title="Chat de la plataforma"></iframe><div class="kchat ttchat" id="ttChat" hidden><img id="ttChatImg" alt="Chat de TikTok" hidden><span class="help" id="ttChatMsg">Abriendo el chat de TikTok…</span></div>
+    <iframe class="kchat" id="kChat" hidden title="Chat de la plataforma"></iframe><div class="kchat ttchat" id="ttChat" hidden><img id="ttChatImg" alt="Chat de TikTok" hidden><span class="help" id="ttChatMsg">Abriendo el chat de TikTok…</span><div class="ttidle" id="ttIdle" hidden><span class="help" style="margin:0">El chat de TikTok se abre solo cuando empiezas tu LIVE.</span><button class="st" id="ttIdleGo">▶ Abrir chat ahora</button></div></div>
     <p class="help" id="chatNote" style="margin:8px 0 0"></p>
   </section>
   <section id="aPub">
     <h2 class="st">Así te ve tu público</h2>
     <p class="help">El reproductor real, con el retraso que tiene la gente (5 a 10 s). Carga solo cuando lo pides.</p>
     <div class="row">
-      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok</button><button class="st" id="pubOff">Cerrar</button>
+      <button class="st" id="pubTw">Twitch</button><button class="st" id="pubKi">Kick</button><button class="st" id="pubTT">TikTok</button><button class="st" id="pubWin" title="Abre la ventana aparte de TikTok (o la trae al frente)">↗ Ventana TikTok</button><button class="st" id="pubOff">Cerrar</button>
     </div>
     <div class="pub"><span class="pe" id="pubMsg">Elige una plataforma. Si no estás en vivo, se verá "fuera de línea".</span><iframe id="pubFrame" hidden allow="autoplay; fullscreen" title="Reproductor"></iframe><img id="pubImg" hidden alt="TikTok en vivo"></div>
   </section>
@@ -333,6 +347,12 @@
   <div class="fld"><label>Escena</label><select id="fKiS"></select></div>
   <h3 class="st">TikTok</h3>
   <div class="fld"><label>Usar TikTok LIVE Studio</label><select id="fTT"><option value="1">Sí</option><option value="0">No</option></select></div>
+  <div class="fld"><label>Ventana de TikTok<small>la de comentarios y sonido</small></label><select id="fTTWin"><option value="live">Abrir sola al iniciar el LIVE</option><option value="button">Solo con el botón 📱 TikTok</option></select></div>
+  <h3 class="st">Pantalla<small style="display:block;color:var(--mute);font-size:11px;text-transform:none;letter-spacing:0">se guarda en este dispositivo y se ve al momento</small></h3>
+  <div class="fld"><label>Diseño</label><select id="fLay"><option value="auto">Automático (según la pantalla)</option><option value="v">Vertical (pantalla alta)</option><option value="h">Horizontal (pantalla ancha)</option></select></div>
+  <div class="fld"><label>Tamaño</label><select id="fZoom"><option value="0.85">Pequeño</option><option value="1">Normal</option><option value="1.15">Grande</option><option value="1.3">Muy grande</option></select></div>
+  <div class="fld"><label>Comentarios</label><select id="fChatSide"><option value="right">A la derecha</option><option value="left">A la izquierda</option></select></div>
+  <div class="fld"><label>Modo compacto<small>menos espacios y sin textos de ayuda</small></label><select id="fCompact"><option value="0">No</option><option value="1">Sí</option></select></div>
   <h3 class="st">Fuentes de video</h3>
   <div class="fld"><label>Cámara</label><select id="fCam"></select></div>
   <div class="fld"><label>Juego / capturadora</label><select id="fGame"></select></div>
@@ -366,6 +386,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let cfg = null, obsUp = false, obsRunning = false, tt = { open: false, live: false }, profiles = [];
+const ttIsLive = () => !!tt.live;
 let S = { profile: null, scene: null, streaming: false, recording: false };
 let sel = JSON.parse(localStorage.getItem("sel") || '{"tiktok":true,"obs":null}');
 const saveSel = () => localStorage.setItem("sel", JSON.stringify(sel));
@@ -526,6 +547,7 @@ async function openCfg(){
   $("#fTwP").innerHTML = opt(profs, cfg.destinos.twitch.profile); $("#fTwS").innerHTML = opt(scenes, cfg.destinos.twitch.scene);
   $("#fKiP").innerHTML = opt(profs, cfg.destinos.kick.profile); $("#fKiS").innerHTML = opt(scenes, cfg.destinos.kick.scene);
   $("#fTT").value = cfg.destinos.tiktok.enabled ? "1" : "0";
+  $("#fTTWin").value = cfg.ttWindow === "button" ? "button" : "live";
   $("#fCam").innerHTML = opt(srcNames, cfg.sources.camera); $("#fGame").innerHTML = opt(srcNames, cfg.sources.game);
   $("#fBg").innerHTML = opt(srcNames, cfg.sources.background); $("#fFrame").innerHTML = opt(srcNames, cfg.sources.frame);
   $("#fBrb").innerHTML = opt(scenes, cfg.brbScene);
@@ -544,6 +566,7 @@ $("#cfgSave").onclick = async () => {
     sources: { camera: $("#fCam").value, game: $("#fGame").value, background: $("#fBg").value, frame: $("#fFrame").value },
     bgFilter: $("#fFil").value, audio: { mic: $("#fMic").value, game: $("#fGA").value }, brbScene: $("#fBrb").value,
     privacy: { tiktokScene: $("#fPrTT").value, micDevice: $("#fPrMic").value.trim(), tiktokNoCamScene: $("#fPrNoCam").value },
+    ttWindow: $("#fTTWin").value,
     channels: { tiktok: $("#fChTT").value.trim().replace(/^@/, ""), twitch: $("#fChTw").value.trim().replace(/^#/, ""), kick: $("#fChKi").value.trim() },
   });
   if (n) { cfg = n; build(); chatFilter(); toast("Ajustes guardados"); }
@@ -556,7 +579,7 @@ async function tick(){
   if (busy) return; busy = true;
   try {
     const [os, ts, pr] = await Promise.all([api("/api/obs/state"), api("/api/tiktok/status"), api("/api/obs/profiles")]);
-    obsUp = !!(os && os.ready); obsRunning = !!(os && os.running); if (ts) tt = ts; if (pr) profiles = pr;
+    obsUp = !!(os && os.ready); obsRunning = !!(os && os.running); if (ts) { const was = tt.live; tt = ts; if (tt.live && !was && chatF === "tiktok" && !embChat.on()) chatFilter(); } if (pr) profiles = pr;
     if (obsUp) {
       const [p, sc, st, rec, stats] = await Promise.all([req("GetProfileList"), req("GetCurrentProgramScene"), req("GetStreamStatus"), req("GetRecordStatus"), req("GetStats")]);
       S.profile = ok(p) ? p.responseData.currentProfileName : null;
@@ -577,7 +600,7 @@ async function render(){
   if (!cfg) return;
   await readMicCam(); cmdBar();
   const ttOn = cfg.destinos.tiktok.enabled;
-  $("#dTikTok").hidden = !ttOn;
+  $("#dTikTok").hidden = !ttOn; $("#btnTT").hidden = !ttOn;
   setDest("TikTok", sel.tiktok && ttOn, tt.live, tt.live ? "live" : tt.open ? "on" : "",
     tt.live ? "<b class='bad'>● EN VIVO</b>" : tt.open ? "<span class='good'>Listo</span>" : "<span class='warn'>App cerrada</span> · <u data-open='tt'>abrir</u>");
   for (const k of ["twitch", "kick"]) {
@@ -689,7 +712,7 @@ $("#bSnd").onclick = () => vozSet({ sonido: !$("#bSnd").classList.contains("on")
 vozSet();
 // Color fijo por usuario (como Twitch): mismo nombre, mismo color.
 const userColor = (u, l = 42) => { let h = 0; for (const c of String(u)) h = (h * 31 + c.codePointAt(0)) % 360; return `hsl(${h} 65% ${l}%)`; };
-let chatSince = 0, chatF = localStorage.getItem("chatF") || "all";
+let chatSince = 0, chatF = localStorage.getItem("chatF") || "all", ttChatArmed = false;
 const chan = k => ((cfg && cfg.channels) || {})[k] || "";
 // Todos = lista unida del panel. Cada plataforma = su propio chat, tal como se ve en ella.
 function chatFilter(){
@@ -700,7 +723,10 @@ function chatFilter(){
   };
   const frame = urls[chatF] || "", tt = chatF === "tiktok" && !!chan("tiktok");
   $("#kChat").hidden = !frame; $("#ttChat").hidden = !tt; $("#chatBox").hidden = !!frame || tt;
-  if (tt) embChat.start(); else if (embChat.on()) embChat.stop(true);
+  // Sin LIVE, el chat de TikTok no se abre solo al cargar el panel: se pide con el botón o se abre al empezar el LIVE.
+  const ttGo = tt && (ttChatArmed || ttIsLive());
+  $("#ttIdle").hidden = !tt || ttGo; $("#ttChatMsg").hidden = tt && !ttGo;
+  if (ttGo) embChat.start(); else if (embChat.on()) embChat.stop(true);
   $("#chatBox").className = "chatbox f-" + chatF;
   if (frame) { if ($("#kChat").getAttribute("src") !== frame) $("#kChat").src = frame; } else $("#kChat").removeAttribute("src");
   document.querySelectorAll("#chatBox .msg").forEach(m => m.hidden = chatF !== "all" && m.dataset.src !== chatF);
@@ -709,7 +735,8 @@ function chatFilter(){
   $("#chatNote").textContent = chatF === "all" ? (n.length ? "Pon tu canal de " + n.join(", ") + " en ⚙ Ajustes para ver esos comentarios." : "Todos los comentarios juntos. Toca una plataforma para ver su chat tal cual.")
     : chatF === "tiktok" ? "Chat real de TikTok: toca la caja de comentarios para escribir; la rueda desliza." : "Chat real de la plataforma: puedes escribir si iniciaste sesión.";
 }
-document.querySelectorAll("#chatFil button").forEach(b => b.onclick = () => { chatF = b.dataset.f; localStorage.setItem("chatF", chatF); chatFilter(); });
+$("#ttIdleGo").onclick = () => { ttChatArmed = true; chatFilter(); };
+document.querySelectorAll("#chatFil button").forEach(b => b.onclick = () => { if (b.dataset.f === "tiktok") ttChatArmed = true; chatF = b.dataset.f; localStorage.setItem("chatF", chatF); chatFilter(); });
 async function chatPoll(){
   const r = await api("/api/chat", { since: chatSince }); if (!r) return;
   if (r.last < chatSince) chatSince = 0;
@@ -800,14 +827,34 @@ $("#pubTT").onclick = async () => {
   $(".pub").classList.add("tt");
   embLive.start();
 };
+$("#pubWin").onclick = async () => { if (!chan("tiktok")) return toast("Pon tu usuario de TikTok en ⚙ Ajustes"); const r = await api("/api/tiktok/window"); toast(r ? r.msg : "No pude abrir la ventana"); };
+// 📱 TikTok (arriba): te lleva a "Así te ve tu público" y abre ahí tu LIVE de TikTok, interactivo.
+$("#btnTT").onclick = () => {
+  if (!chan("tiktok")) { toast("Pon tu usuario de TikTok en ⚙ Ajustes"); return openCfg(); }
+  $("#aPub").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!embLive.on()) $("#pubTT").onclick();
+  setTimeout(() => $(".pub").focus({ preventScroll: true }), 400);
+};
 $("#pubOff").onclick = () => { if (embLive.on()) embLive.stop(true); pub(null, "Reproductor cerrado."); };
 
 // ---------- diseño (auto / vertical / horizontal) ----------
 let layout = localStorage.getItem("layout") || "auto";
+// Preferencias de pantalla de este dispositivo (⚙ Ajustes → Pantalla).
+function applyView(){
+  const z = Number(localStorage.getItem("zoom")) || 1;
+  document.documentElement.style.setProperty("--z", z);
+  document.body.classList.toggle("chat-left", localStorage.getItem("chatSide") === "left");
+  document.body.classList.toggle("compact", localStorage.getItem("compact") === "1");
+}
+applyView();
+const viewFld = (id, key, def, after) => { const el = $(id); el.value = localStorage.getItem(key) || def; el.onchange = () => { localStorage.setItem(key, el.value); if (after) after(el.value); applyView(); }; };
+viewFld("#fZoom", "zoom", "1"); viewFld("#fChatSide", "chatSide", "right"); viewFld("#fCompact", "compact", "0");
+viewFld("#fLay", "layout", "auto", v => { layout = v; applyLayout(); });
 function applyLayout(){
   const v = layout === "v" || (layout === "auto" && innerHeight > innerWidth * 1.05);
   document.body.classList.toggle("lay-v", v); document.body.classList.toggle("lay-h", !v);
   document.querySelectorAll("#layoutSeg button").forEach(b => b.classList.toggle("sel", b.dataset.l === layout));
+  if ($("#fLay")) $("#fLay").value = layout;
 }
 document.querySelectorAll("#layoutSeg button").forEach(b => b.onclick = () => { layout = b.dataset.l; localStorage.setItem("layout", layout); applyLayout(); });
 addEventListener("resize", applyLayout); applyLayout();

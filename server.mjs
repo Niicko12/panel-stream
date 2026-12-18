@@ -284,7 +284,7 @@ async function embOpen1(key, w, h) {
   w = Math.max(240, Math.min(1600, Math.round(w || 900))); h = Math.max(240, Math.min(2200, Math.round(h || 700)));  // hasta 2200: columnas de comentarios altas (pantallas verticales)
   e.seenAt = Date.now();
   if (!e.ws || e.ws.readyState !== 1) {
-    let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { openTtChat(); return { ok: false, error: "nochat" }; }
+    let v; try { v = await (await fetch(`http://127.0.0.1:${c.tiktokCdpPort || 9333}/json/version`)).json(); } catch { openTtChat(true); return { ok: false, error: "nochat" }; }
     e.ws = new WebSocket(v.webSocketDebuggerUrl);
     await new Promise((r, j) => { e.ws.onopen = r; e.ws.onerror = j; }).catch(() => {});
     if (e.ws.readyState !== 1) { e.ws = null; return { ok: false, error: "nochat" }; }
@@ -385,15 +385,54 @@ async function embInput(key, b) {
   } else if (b.kind === "home") await embCall(e, "Page.navigate", { url: myLive() + (which === "chat" ? "&v=chat" : "") }, sid);
   return { ok: true };
 }
-// Si la ventana de chat de TikTok no está abierta, se abre (máx. una vez cada 30 s).
+// Ventana de chat de TikTok (Chrome aparte). Ya NO se abre al arrancar el panel: se abre cuando empiezas un LIVE
+// (Ajustes → "Ventana de TikTok"), con el botón del panel, o minimizada cuando el panel muestra TikTok por dentro.
 let ttOpenAt = 0;
-function openTtChat() {
+const ttCdp = () => `http://127.0.0.1:${readCfg().tiktokCdpPort || 9333}`;
+const ttChatUp = async () => { try { return (await (await fetch(`${ttCdp()}/json/version`)).json()).webSocketDebuggerUrl || ""; } catch { return ""; } };
+// Cambia el estado de la ventana principal de chat (normal = al frente, minimized = escondida en el Dock).
+async function ttChatWindow(state) {
+  const wsUrl = await ttChatUp(); if (!wsUrl) return false;
+  let list = []; try { list = await (await fetch(`${ttCdp()}/json`)).json(); } catch {}
+  const mine = Object.values(embs).map(e => e.targetId).concat(embIds());
+  const pg = list.find(t => t.type === "page" && /tiktok\.com/.test(t.url) && !/[?&]panel=1/.test(t.url) && !mine.includes(t.id));
+  if (!pg) return false;
+  const ws = new WebSocket(wsUrl); let n = 0;
+  const call = (method, params) => new Promise(res => { const id = ++n; const h = ev => { const m = JSON.parse(ev.data); if (m.id === id) { ws.removeEventListener("message", h); res(m.result || null); } }; ws.addEventListener("message", h); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => res(null), 3000); });
+  try {
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    const w = await call("Browser.getWindowForTarget", { targetId: pg.id });
+    if (!w) return false;
+    if (state === "normal") { await call("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "normal" } }); await call("Target.activateTarget", { targetId: pg.id }); }
+    else await call("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "minimized" } });
+    return true;
+  } catch { return false; } finally { try { ws.close(); } catch {} }
+}
+// Abre la ventana si no está (máx. una vez cada 30 s). minimized: se abre y se esconde en cuanto carga.
+function openTtChat(minimized = false) {
   const c = readCfg(), user = c.channels?.tiktok;
-  if (!user || Date.now() - ttOpenAt < 30000) return;
+  if (!user || Date.now() - ttOpenAt < 30000) return false;
   ttOpenAt = Date.now();
   execFile("open", ["-na", "Google Chrome", "--args", `--user-data-dir=${HOME}/Library/Application Support/ChatTikTok`, "--mute-audio",
     `--remote-debugging-port=${c.tiktokCdpPort || 9333}`, "--no-first-run", `--app=https://www.tiktok.com/@${encodeURIComponent(user)}/live`], () => {});
+  if (minimized) (async () => { for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 750)); if (await ttChatWindow("minimized")) return; } })();
+  return true;
 }
+// Botón del panel: abre la ventana o la trae al frente.
+async function ttChatShow() {
+  if (await ttChatUp()) return { ok: await ttChatWindow("normal"), msg: "Ventana de TikTok al frente" };
+  ttOpenAt = 0; return { ok: openTtChat(false), msg: "Abriendo la ventana de TikTok…" };
+}
+// Al empezar un LIVE (o si el panel arranca con el LIVE ya encendido), se abre la ventana de chat para que lleguen
+// los comentarios y el sonido. Solo si en Ajustes "Ventana de TikTok" = "al iniciar LIVE" (lo normal).
+let ttAutoWas = null;
+setInterval(async () => {
+  const c = readCfg();
+  if (!c.channels?.tiktok || c.ttWindow === "button" || c.destinos?.tiktok?.enabled === false) { ttAutoWas = null; return; }
+  const live = !!(await ttStatus()).live;
+  if (live && ttAutoWas !== true && !(await ttChatUp())) { console.log(new Date().toLocaleTimeString(), "LIVE de TikTok detectado: abriendo la ventana de chat"); ttOpenAt = 0; openTtChat(false); }
+  ttAutoWas = live;
+}, 5000);
 
 
 // ---------- Espectadores (datos públicos) ----------
@@ -527,6 +566,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/config/set") {
     // Nombres de canal: solo letras, números, punto, guion y guion bajo (van dentro de URLs y del código de la página de TikTok).
     if (b.channels && typeof b.channels === "object") for (const k of Object.keys(b.channels)) b.channels[k] = String(b.channels[k] || "").trim().replace(/^@/, "").replace(/[^\w.\-]/g, "").slice(0, 40);
+    if (b.ttWindow != null) b.ttWindow = b.ttWindow === "button" ? "button" : "live";
     if (b.tiktokCdpPort != null) b.tiktokCdpPort = Math.min(65535, Math.max(1024, Number(b.tiktokCdpPort) || 9333));
     fs.writeFileSync(CFG_FILE, JSON.stringify({ ...readCfg(), ...b, configured: true }, null, 2), { mode: 0o600 }); return send(res, 200, readCfg());
   }
@@ -544,6 +584,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/tiktok/status") return send(res, 200, await ttStatus());
   if (u.pathname === "/api/tiktok/start") return send(res, 200, await ttStart());
   if (u.pathname === "/api/tiktok/stop") return send(res, 200, await ttStop());
+  if (u.pathname === "/api/tiktok/window") return send(res, 200, await ttChatShow());
   if (u.pathname === "/api/tiktok/open") { await run("/usr/bin/open", ["-a", "TikTok LIVE Studio"]); ttCache.t = 0; return send(res, 200, { ok: true }); }
   send(res, 404, {});
 }).listen(PORT, "127.0.0.1", () => console.log("Panel en http://127.0.0.1:" + PORT));
