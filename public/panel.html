@@ -884,7 +884,10 @@ async function toggleCam(){
   await readMicCam(); cmdBar(); toast(anyOn ? "Cámara apagada" : "Cámara encendida");
 }
 $("#bOff").onclick = async () => {
-  const obsRun = (await api("/api/obs/state", {}))?.running, ttRun = tt.open;
+  // Estado al momento (no el del último sondeo), para no mostrar algo viejo.
+  const [os, ts] = await Promise.all([api("/api/obs/state", {}), api("/api/tiktok/status")]); if (ts) tt = ts;
+  const obsRun = !!os?.running, ttRun = !!tt.open;
+  if (!obsRun && !ttRun) return toast("OBS y TikTok LIVE Studio ya están cerrados");
   const set = (id, st, on, live) => { const c = $(id); c.checked = on && !live; c.disabled = !on || live; $(st).textContent = !on ? "cerrado" : live ? "🔴 en vivo" : "abierto"; };
   set("#offObs", "#offObsSt", obsRun, S.streaming); set("#offTT", "#offTTSt", ttRun, tt.live);
   $("#dlgOff").showModal();
@@ -892,7 +895,7 @@ $("#bOff").onclick = async () => {
 $("#offCancel").onclick = () => $("#dlgOff").close();
 $("#offGo").onclick = async () => {
   const apps = []; if ($("#offObs").checked) apps.push("obs"); if ($("#offTT").checked) apps.push("tiktok");
-  if (!apps.length) return toast("Elige al menos uno");
+  if (!apps.length) return toast(($("#offObs").disabled || $("#offTT").disabled) && (S.streaming || tt.live) ? "Termina la transmisión antes de cerrar" : "Elige al menos uno");
   $("#dlgOff").close(); await api("/api/apps/quit", { apps });
   toast("Cerrando " + apps.map(a => a === "obs" ? "OBS" : "TikTok LIVE Studio").join(" y ") + "…");
 };
