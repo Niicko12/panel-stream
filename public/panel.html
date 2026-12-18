@@ -219,7 +219,7 @@
   <h1 class="st" id="title">Panel Stream</h1>
   <div class="chips" id="chips"></div>
   <div class="seg" id="layoutSeg" title="Diseño de la pantalla"><button data-l="auto">Auto</button><button data-l="v">▯ Vertical</button><button data-l="h">▭ Horizontal</button></div>
-  <button class="mini" id="btnTT" title="Ver tu LIVE de TikTok como lo ve tu público, aquí dentro del panel (puedes tocar y escribir)" hidden>📱 TikTok</button>
+  <button class="mini" id="btnTT" title="Abre tu LIVE de TikTok en otra ventana (o la trae al frente)" hidden>📱 TikTok</button>
   <button class="mini" id="btnCfg" title="Ajustes">⚙ Ajustes</button>
 </header>
 <div class="hz"></div>
@@ -852,13 +852,8 @@ $("#pubTT").onclick = async () => {
   embLive.start();
 };
 $("#pubWin").onclick = async () => { if (!chan("tiktok")) return toast("Pon tu usuario de TikTok en ⚙ Ajustes"); const r = await api("/api/tiktok/window"); toast(r ? r.msg : "No pude abrir la ventana"); };
-// 📱 TikTok (arriba): te lleva a "Así te ve tu público" y abre ahí tu LIVE de TikTok, interactivo.
-$("#btnTT").onclick = () => {
-  if (!chan("tiktok")) { toast("Pon tu usuario de TikTok en ⚙ Ajustes"); return openCfg(); }
-  $("#aPub").scrollIntoView({ behavior: "smooth", block: "start" });
-  if (!embLive.on()) $("#pubTT").onclick();
-  setTimeout(() => $(".pub").focus({ preventScroll: true }), 400);
-};
+// 📱 TikTok (arriba): abre tu LIVE de TikTok en su propia ventana (o la trae al frente si ya está abierta).
+$("#btnTT").onclick = () => { if (!chan("tiktok")) { toast("Pon tu usuario de TikTok en ⚙ Ajustes"); return openCfg(); } $("#pubWin").onclick(); };
 $("#pubOff").onclick = () => { if (embLive.on()) embLive.stop(true); pub(null, "Reproductor cerrado."); };
 
 // ---------- diseño (auto / vertical / horizontal) ----------
