@@ -58,9 +58,11 @@ async function ttStatus() {
   let v;
   if (!(await ttRunning())) v = { open: false, live: false };
   else {
-    const out = await run(AX, [TT, "iniciar live"]);
-    const idle = /AXButton => Iniciar LIVE/i.test(out);
-    v = { open: true, live: !idle };
+    // EN VIVO solo si se VE el botón para terminar el LIVE. Antes bastaba con no ver "Iniciar LIVE", y mientras
+    // LIVE Studio carga o muestra otra pantalla eso daba "en vivo" falso (y se abría la ventana de TikTok sola).
+    const idle = /AXButton => Iniciar LIVE/i.test(await run(AX, [TT, "iniciar live"]));
+    const end = !idle && /AXButton => .*(Finalizar|Terminar|End) LIVE/i.test(await run(AX, [TT, " live"]));
+    v = { open: true, live: end };
   }
   ttCache = { t: Date.now(), v }; return v;
 }
@@ -425,12 +427,13 @@ async function ttChatShow() {
 }
 // Al empezar un LIVE (o si el panel arranca con el LIVE ya encendido), se abre la ventana de chat para que lleguen
 // los comentarios y el sonido. Solo si en Ajustes "Ventana de TikTok" = "al iniciar LIVE" (lo normal).
-let ttAutoWas = null;
+let ttAutoWas = null, ttLiveN = 0;
 setInterval(async () => {
   const c = readCfg();
   if (!c.channels?.tiktok || c.ttWindow === "button" || c.destinos?.tiktok?.enabled === false) { ttAutoWas = null; return; }
   const live = !!(await ttStatus()).live;
-  if (live && ttAutoWas !== true && !(await ttChatUp())) { console.log(new Date().toLocaleTimeString(), "LIVE de TikTok detectado: abriendo la ventana de chat"); ttOpenAt = 0; openTtChat(false); }
+  ttLiveN = live ? ttLiveN + 1 : 0;  // dos lecturas seguidas (10 s) para no abrirla por un parpadeo
+  if (live && ttLiveN === 2 && !(await ttChatUp())) { console.log(new Date().toLocaleTimeString(), "LIVE de TikTok detectado: abriendo la ventana de chat"); ttOpenAt = 0; openTtChat(false); }
   ttAutoWas = live;
 }, 5000);
 
