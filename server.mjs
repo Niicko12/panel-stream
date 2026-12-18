@@ -354,6 +354,10 @@ setInterval(async () => {
 setInterval(() => {
   for (const e of Object.values(embs)) {
     if (e.targetId && Date.now() - e.seenAt > 20000) { embClose(e.key); continue; }
+    // Las pestañas internas del panel viven minimizadas: si alguien las saca del Dock, vuelven a esconderse.
+    if (e.sid && e.targetId) embCall(e, "Browser.getWindowForTarget", { targetId: e.targetId }).then(w => {
+      if (w && w.bounds && w.bounds.windowState !== "minimized") embCall(e, "Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "minimized" } });
+    });
     if (e.targetId && awayFromLive(e.url)) {
       if (!e.awaySince) e.awaySince = Date.now();
       else if (Date.now() - e.awaySince > 10000) { e.awaySince = 0; embCall(e, "Page.navigate", { url: myLive() + (e.which === "chat" ? "&v=chat" : "") }, e.sid); }
@@ -424,7 +428,9 @@ function openTtChat(minimized = false) {
 }
 // Botón del panel: abre la ventana o la trae al frente.
 async function ttChatShow() {
-  if (await ttChatUp()) return { ok: await ttChatWindow("normal"), msg: "Ventana de TikTok al frente" };
+  // Si la ventana normal de TikTok sigue abierta, al frente. Si la cerraste (Chrome sigue corriendo) o no existe, se abre
+  // otra: así nunca queda a la vista una de las pestañas internas del panel ("?panel=1", recortadas y sin comentarios).
+  if (await ttChatUp() && await ttChatWindow("normal")) return { ok: true, msg: "Ventana de TikTok al frente" };
   ttOpenAt = 0; return { ok: openTtChat(false), msg: "Abriendo la ventana de TikTok…" };
 }
 // Al empezar un LIVE (o si el panel arranca con el LIVE ya encendido), se abre la ventana de chat para que lleguen
