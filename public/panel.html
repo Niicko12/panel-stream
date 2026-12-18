@@ -170,6 +170,8 @@
   body.lay-h .pbox.v{aspect-ratio:auto;height:min(52vh,520px)}
   body.lay-h .pub.tt{height:min(70vh,700px)}
   body.lay-h .pub.emb{max-height:min(78vh,760px)}
+  /* TikTok dentro del panel: nunca más ancho que su columna (la altura fija de .pub.tt + 4:3 lo ensanchaba). */
+  body .pub.emb{width:100%;height:auto;max-width:100%}
   @media (max-width:760px){body.lay-h main,body.lay-v main{grid-template-columns:1fr;grid-template-areas:"dest" "salud" "prev" "ctrl" "audio" "chat" "pub"}body.lay-v #aChat{position:static;height:auto}body .stats{grid-template-columns:repeat(3,1fr)}}
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .seg button{border:0;border-radius:0;padding:5px 9px;font-size:12px;background:transparent}
