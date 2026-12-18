@@ -435,6 +435,23 @@ setInterval(async () => {
 }, 5000);
 
 
+// ---------- Escuchar comentarios: salidas de audio y prueba ----------
+// Lista de salidas (audífonos, bocinas…) tal como las ve macOS.
+async function salidasAudio() {
+  const out = await new Promise(r => execFile("/usr/bin/say", ["-a", "?"], (e, so) => r(so || "")));
+  return [...new Set(out.split("\n").map(l => l.replace(/^\s*\d+\s+/, "").trim()).filter(n => n && !/teams|zoom|blackhole|virtual/i.test(n)))];
+}
+// Suena el aviso y la voz por la salida elegida (si no está conectada, por la de la Mac).
+function probarVoz(st) {
+  const dev = st.salida || "";
+  const aviso = () => dev ? execFile("/opt/homebrew/bin/play", ["-q", "-v", "0.6", "/System/Library/Sounds/Pop.aiff"], { env: { ...process.env, AUDIODEV: dev } }, e => e && execFile("/usr/bin/afplay", ["-v", "0.6", "/System/Library/Sounds/Pop.aiff"], () => {}))
+    : execFile("/usr/bin/afplay", ["-v", "0.6", "/System/Library/Sounds/Pop.aiff"], () => {});
+  const voz = () => execFile("/usr/bin/say", [...(dev ? ["-a", dev] : []), "-r", "185", "Prueba. Así se escuchan los comentarios."], e => e && dev && execFile("/usr/bin/say", ["-r", "185", "Prueba. Así se escuchan los comentarios."], () => {}));
+  if (st.sonido) aviso();
+  if (st.voz) setTimeout(voz, st.sonido ? 600 : 0);
+  if (!st.sonido && !st.voz) aviso();
+}
+
 // ---------- Espectadores (datos públicos) ----------
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36";
 const vcache = {};
@@ -544,10 +561,14 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/privacy") return send(res, 200, b.on == null ? { on: !!privState() } : await privacy(!!b.on));
   if (u.pathname === "/api/tiktok/cam") return send(res, 200, await ttCam(b.off == null ? null : !!b.off));
   if (u.pathname === "/api/mic") return send(res, 200, b.mute == null ? (await micStatus()) || {} : (await micSet(!!b.mute)) || {});
-  if (u.pathname === "/api/voz") {  // leer comentarios en voz alta / sonido al llegar (lo usa sonido-chat.mjs)
-    const f = `${HOME}/.stream/voz.json`; let st = { voz: true, sonido: true }; try { st = { ...st, ...JSON.parse(fs.readFileSync(f, "utf8")) }; } catch {}
-    if (typeof b.voz === "boolean") st.voz = b.voz; if (typeof b.sonido === "boolean") st.sonido = b.sonido;
-    if (typeof b.voz === "boolean" || typeof b.sonido === "boolean") { fs.writeFileSync(f, JSON.stringify(st)); if (b.voz === false) execFile("pkill", ["-x", "say"], () => {}); }
+  if (u.pathname === "/api/voz") {  // escuchar comentarios: leerlos en voz alta / aviso al llegar / por dónde suenan (lo usa sonido-chat.mjs)
+    const f = `${HOME}/.stream/voz.json`; let st = { voz: true, sonido: true, salida: "" }; try { st = { ...st, ...JSON.parse(fs.readFileSync(f, "utf8")) }; } catch {}
+    let ch = false;
+    if (typeof b.voz === "boolean") { st.voz = b.voz; ch = true; } if (typeof b.sonido === "boolean") { st.sonido = b.sonido; ch = true; }
+    if (typeof b.salida === "string") { st.salida = b.salida.replace(/[^\p{L}\p{N} ._()\-]/gu, "").slice(0, 60); ch = true; }
+    if (ch) { fs.mkdirSync(`${HOME}/.stream`, { recursive: true }); fs.writeFileSync(f, JSON.stringify(st)); if (b.voz === false) execFile("pkill", ["-x", "say"], () => {}); }
+    if (b.salidas) st.salidas = await salidasAudio();
+    if (b.probar) probarVoz(st);
     return send(res, 200, st);
   }
   if (u.pathname === "/api/tiktok/embed/list") return send(res, 200, Object.values(embs).map(e => ({ key: e.key, size: e.sizeKey, vw: e.w, vh: e.h, open: !!e.targetId, url: e.url, seen: Date.now() - e.seenAt })));

@@ -134,7 +134,13 @@
   .src.tiktok{background:#25f4ee}.src.twitch{background:#a970ff}.src.kick{background:#53fc18}
   .filters{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
   .chathead{display:flex;align-items:center;justify-content:space-between;gap:6px 8px;flex-wrap:wrap}
-  .vozbtns{display:flex;gap:6px;flex-wrap:wrap}
+  .oir{background:#0b0d08;border:1px solid var(--olive-d);border-radius:8px;padding:10px 12px;margin:6px 0 8px}
+  .oir[hidden]{display:none}
+  .oirrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #222a19;cursor:pointer}
+  .oirrow input{width:22px;height:22px;flex:none;accent-color:var(--olive)}
+  .oirrow b{display:block;font-size:14px}.oirrow small{display:block;color:var(--mute);font-size:12px}
+  .oirrow.dev{flex-wrap:wrap;cursor:default}.oirrow.dev select{flex:1;min-width:180px}
+  .oirbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
   .vbtn{white-space:nowrap;font:600 12px/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#1a2013;color:var(--mute);cursor:pointer}
   .vbtn.on{background:#9bb05a;color:#0b0e08;border-color:#9bb05a}
   .filters button{padding:4px 10px;font-size:12px}
@@ -306,7 +312,14 @@
     <div id="audioList"></div>
   </section>
   <section id="aChat">
-    <h2 class="st chathead">Comentarios <span class="vozbtns"><button class="vbtn" id="bVoz" title="Leer los comentarios de TikTok en voz alta">🔊 Voz</button><button class="vbtn" id="bSnd" title="Sonido cuando llega un comentario o regalo">🔔 Sonido</button></span></h2>
+    <h2 class="st chathead">Comentarios <button class="vbtn" id="bOir" title="Elige cómo quieres escuchar los comentarios que llegan">🎧 <span id="oirRes">Escuchar comentarios</span></button></h2>
+    <div class="oir" id="oir" hidden>
+      <p class="help" style="margin:0 0 8px">¿Cómo quieres <b>escuchar</b> los comentarios de TikTok que llegan? Solo lo oyes tú; tu público no.</p>
+      <label class="oirrow"><input type="checkbox" id="oVoz"><span><b>Leerlos en voz alta</b><small>la Mac dice: "Juan dice: hola"</small></span></label>
+      <label class="oirrow"><input type="checkbox" id="oSnd"><span><b>Sonido de aviso</b><small>un "pop" cuando llega un comentario (otro sonido si es regalo)</small></span></label>
+      <label class="oirrow dev"><span><b>¿Por dónde suenan?</b><small>tus audífonos o bocinas</small></span><select id="oDev"></select></label>
+      <div class="oirbtns"><button class="st" id="oTest">▶ Probar ahora</button><button id="oClose">Listo</button></div>
+    </div>
     
     <div class="filters" id="chatFil">
       <button class="sel" data-f="all">Todos</button><button data-f="tiktok">TikTok</button><button data-f="twitch">Twitch</button><button data-f="kick">Kick</button>
@@ -701,14 +714,25 @@ async function previews(){
 
 // ---------- comentarios ----------
 // 🔊 Voz (leer comentarios de TikTok en voz alta) y 🔔 Sonido (aviso al llegar): se guardan en la Mac.
+// 🎧 Escuchar comentarios: voz alta, aviso y por dónde suenan (se guarda en la Mac: ~/.stream/voz.json).
 async function vozSet(body){
-  const st = await api("/api/voz", body || {}); if (!st) return;
-  $("#bVoz").classList.toggle("on", !!st.voz); $("#bVoz").textContent = st.voz ? "🔊 Voz ON" : "🔇 Voz OFF";
-  $("#bSnd").classList.toggle("on", !!st.sonido); $("#bSnd").textContent = st.sonido ? "🔔 Sonido ON" : "🔕 Sonido OFF";
-  if (body) toast(body.voz != null ? (st.voz ? "Leeré los comentarios en voz alta" : "Ya no leo los comentarios") : (st.sonido ? "Sonido de comentarios activado" : "Sonido de comentarios apagado"));
+  const st = await api("/api/voz", body || {}); if (!st) return null;
+  $("#oVoz").checked = !!st.voz; $("#oSnd").checked = !!st.sonido;
+  $("#oirRes").textContent = st.voz && st.sonido ? "Oír comentarios: voz + aviso" : st.voz ? "Oír comentarios: voz" : st.sonido ? "Oír comentarios: solo aviso" : "Oír comentarios: apagado";
+  $("#bOir").classList.toggle("on", !!(st.voz || st.sonido));
+  if (st.salidas) {
+    const list = st.salidas.slice(); if (st.salida && !list.includes(st.salida)) list.push(st.salida);
+    $("#oDev").innerHTML = `<option value="">La que tenga elegida la Mac</option>` + list.map(n => `<option value="${esc(n)}">${esc(n)}${st.salidas.includes(n) ? "" : " (no conectado)"}</option>`).join("");
+  }
+  $("#oDev").value = st.salida || "";
+  return st;
 }
-$("#bVoz").onclick = () => vozSet({ voz: !$("#bVoz").classList.contains("on") });
-$("#bSnd").onclick = () => vozSet({ sonido: !$("#bSnd").classList.contains("on") });
+$("#bOir").onclick = () => { const p = $("#oir"); p.hidden = !p.hidden; if (!p.hidden) vozSet({ salidas: true }); };
+$("#oClose").onclick = () => { $("#oir").hidden = true; };
+$("#oVoz").onchange = () => vozSet({ voz: $("#oVoz").checked });
+$("#oSnd").onchange = () => vozSet({ sonido: $("#oSnd").checked });
+$("#oDev").onchange = () => vozSet({ salida: $("#oDev").value }).then(() => toast("Guardado. Toca ▶ Probar ahora para oírlo."));
+$("#oTest").onclick = async () => { const st = await vozSet({ probar: true }); if (st) toast(st.voz || st.sonido ? "Sonando… ¿lo escuchaste? Si no, cambia \"¿Por dónde suenan?\"" : "Todo está apagado: solo suena el aviso de prueba"); };
 vozSet();
 // Color fijo por usuario (como Twitch): mismo nombre, mismo color.
 const userColor = (u, l = 42) => { let h = 0; for (const c of String(u)) h = (h * 31 + c.codePointAt(0)) % 360; return `hsl(${h} 65% ${l}%)`; };
