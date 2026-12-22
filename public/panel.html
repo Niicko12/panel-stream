@@ -707,7 +707,7 @@ async function previews(){
   try {
     const [a, b] = await Promise.all([live.tt ? null : api("/api/tiktok/preview"), (!live.obs && obsUp) ? api("/api/obs/preview") : null]);
     const set = (k, src, msg) => { if (live[k]) return; const img = $(k === "tt" ? "#pvTT" : "#pvOBS"), e = $(k === "tt" ? "#pvTTe" : "#pvOBSe"); if (src) { img.src = src; e.hidden = true; } else { img.removeAttribute("src"); e.hidden = false; e.textContent = msg; } };
-    set("tt", a && a.img, tt.open ? "TikTok LIVE Studio minimizado" : "TikTok LIVE Studio cerrado");
+    set("tt", a && a.img, a && a.error === "capture" ? "No se pudo capturar TikTok LIVE Studio. Revisa Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y activa: " + a.node + ". Mientras tanto usa \"Video fluido\"." : tt.open ? "TikTok LIVE Studio minimizado" : "TikTok LIVE Studio cerrado");
     set("obs", b && b.img, obsRunning ? "Conectando con OBS…" : "OBS cerrado");
     $("#pvTTs").textContent = tt.live ? "· EN VIVO" : "";
     $("#pvOBSs").textContent = (S.scene || "--") + (S.streaming ? " · EN VIVO" : "");

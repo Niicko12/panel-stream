@@ -93,7 +93,10 @@ async function ttPreview() {
   const w = (await run(`${ROOT}/bin/wid`, ["TikTok LIVE Studio"])).trim().split(/\s+/).map(Number);
   if (w.length < 5 || !w[0]) return { img: null };
   const [id, , , ww, wh] = w, f = `${TMP}/tt.jpg`, c = `${TMP}/ttc.jpg`;
+  // Borra las fotos anteriores: si la captura falla, nunca se muestra una imagen vieja como si fuera actual.
+  for (const x of [f, c]) fs.rmSync(x, { force: true });
   await run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(id), "-t", "jpg", f]);
+  if (!fs.existsSync(f)) { ttPrev = { t: 0, img: null }; return { img: null, error: "capture", node: process.execPath }; }
   // la vista del teléfono está centrada (columna central de la ventana): ~294x638 pt, arriba en y≈129
   const sc = 2, pw = 294 * sc, ph = 638 * sc, px = Math.round((ww / 2) * sc - pw / 2), py = 129 * sc;
   await run("/usr/bin/sips", ["-c", String(ph), String(pw), "--cropOffset", String(py), String(px), f, "--out", c]);
