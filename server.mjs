@@ -72,9 +72,11 @@ async function ttStart() {
   if (!(await ttRunning())) return { ok: false, msg: "Abre TikTok LIVE Studio primero" };
   ttCache.t = 0;
   if ((await ttStatus()).live) return { ok: false, msg: "TikTok ya está EN VIVO" };
-  const out = await run(AX, [TT, "iniciar live", "press"]);
+  // Texto exacto del botón según el idioma de la app (español, español de Latinoamérica, inglés).
+  let out = "";
+  for (const w of ["iniciar live", "inicia live", "go live"]) { out = await run(AX, [TT, w, "press-exact"]); if (/press: /.test(out)) break; }
   ttCache.t = 0;
-  return { ok: /press: 0/.test(out), msg: /press: 0/.test(out) ? "TikTok: iniciando LIVE" : "No encontré el botón Iniciar LIVE" };
+  return { ok: /press: 0/.test(out), msg: /press: 0/.test(out) ? "TikTok: iniciando LIVE" : "No encontré el botón Iniciar LIVE / Go LIVE" };
 }
 async function ttStop() {
   for (const w of ["finalizar live", "terminar live", "end live", "finalizar", "terminar"]) {
