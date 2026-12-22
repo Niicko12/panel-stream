@@ -93,13 +93,13 @@ async function ttStop() {
 const TMP = `${ROOT}/tmp`; fs.mkdirSync(TMP, { recursive: true });
 let ttPrev = { t: 0, img: null };
 // Respaldo sin permiso de Grabación de pantalla: cuadro actual del video de tu LIVE en la ventana de TikTok (con su retraso).
-let ttAud = { time: -1, at: 0 };
 async function ttAudienceFrame() {
-  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const v=[...document.querySelectorAll("video")].filter(v=>v.videoWidth&&v.readyState>=2&&!v.ended).sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return null;const c=document.createElement("canvas");c.width=540;c.height=Math.round(540*v.videoHeight/v.videoWidth);c.getContext("2d").drawImage(v,0,0,c.width,c.height);return{img:c.toDataURL("image/jpeg",.8),time:v.currentTime,url:location.href}})()` });
+  // TikTok pausa el video si la ventana está oculta: así la página se considera visible y sigue corriendo.
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // Solo vale si el video avanza en este momento; pausado o congelado no se muestra como actual.
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression: `(async()=>{const v=[...document.querySelectorAll("video")].filter(v=>v.videoWidth&&v.readyState>=2&&!v.ended).sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return null;if(v.paused){v.play().catch(()=>{});return null}const t=v.currentTime;await new Promise(r=>setTimeout(r,400));if(v.paused||v.currentTime===t)return null;const c=document.createElement("canvas");c.width=540;c.height=Math.round(540*v.videoHeight/v.videoWidth);c.getContext("2d").drawImage(v,0,0,c.width,c.height);return{img:c.toDataURL("image/jpeg",.8),url:location.href}})()` });
   const f = r?.result?.value;
-  if (!f?.img || awayFromLive(f.url) || !(await ttStatus()).live) return null;
-  if (f.time !== ttAud.time) ttAud = { time: f.time, at: Date.now() };
-  return Date.now() - ttAud.at > 10000 ? null : f.img;  // video congelado: no se muestra como actual
+  return f?.img && !awayFromLive(f.url) && (await ttStatus()).live ? f.img : null;
 }
 async function ttPreview() {
   if (Date.now() - ttPrev.t < 1500 && ttPrev.img) return ttPrev;
