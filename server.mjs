@@ -62,18 +62,22 @@ async function ttStatus() {
     // LIVE Studio carga o muestra otra pantalla eso daba "en vivo" falso (y se abría la ventana de TikTok sola).
     const idle = /AXButton => Iniciar LIVE/i.test(await run(AX, [TT, "iniciar live"]));
     const end = !idle && /AXButton => .*(Finalizar|Terminar|End) LIVE/i.test(await run(AX, [TT, " live"]));
-    v = { open: true, live: end };
+    // En otros idiomas (p. ej. inglés) ese botón solo muestra el cronómetro del LIVE: "00:09:25".
+    const clock = !idle && !end && /^AXButton => \d{1,3}:\d{2}:\d{2}\s*(\||$)/m.test(await run(AX, [TT, ":"]));
+    v = { open: true, live: end || clock };
   }
   ttCache = { t: Date.now(), v }; return v;
 }
 async function ttStart() {
   if (!(await ttRunning())) return { ok: false, msg: "Abre TikTok LIVE Studio primero" };
+  ttCache.t = 0;
+  if ((await ttStatus()).live) return { ok: false, msg: "TikTok ya está EN VIVO" };
   const out = await run(AX, [TT, "iniciar live", "press"]);
   ttCache.t = 0;
   return { ok: /press: 0/.test(out), msg: /press: 0/.test(out) ? "TikTok: iniciando LIVE" : "No encontré el botón Iniciar LIVE" };
 }
 async function ttStop() {
-  for (const w of ["finalizar live", "terminar live", "finalizar", "terminar"]) {
+  for (const w of ["finalizar live", "terminar live", "end live", "finalizar", "terminar"]) {
     const out = await run(AX, [TT, w, "press"]);
     if (/press: 0/.test(out)) {
       await new Promise(r => setTimeout(r, 1200));
