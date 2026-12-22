@@ -92,6 +92,15 @@ async function ttStop() {
 // ---------- Vistas previas ----------
 const TMP = `${ROOT}/tmp`; fs.mkdirSync(TMP, { recursive: true });
 let ttPrev = { t: 0, img: null };
+// Respaldo sin permiso de Grabación de pantalla: cuadro actual del video de tu LIVE en la ventana de TikTok (con su retraso).
+let ttAud = { time: -1, at: 0 };
+async function ttAudienceFrame() {
+  const r = await cdp("Runtime.evaluate", { returnByValue: true, expression: `(()=>{const v=[...document.querySelectorAll("video")].filter(v=>v.videoWidth&&v.readyState>=2&&!v.ended).sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];if(!v)return null;const c=document.createElement("canvas");c.width=540;c.height=Math.round(540*v.videoHeight/v.videoWidth);c.getContext("2d").drawImage(v,0,0,c.width,c.height);return{img:c.toDataURL("image/jpeg",.8),time:v.currentTime,url:location.href}})()` });
+  const f = r?.result?.value;
+  if (!f?.img || awayFromLive(f.url) || !(await ttStatus()).live) return null;
+  if (f.time !== ttAud.time) ttAud = { time: f.time, at: Date.now() };
+  return Date.now() - ttAud.at > 10000 ? null : f.img;  // video congelado: no se muestra como actual
+}
 async function ttPreview() {
   if (Date.now() - ttPrev.t < 1500 && ttPrev.img) return ttPrev;
   const w = (await run(`${ROOT}/bin/wid`, ["TikTok LIVE Studio"])).trim().split(/\s+/).map(Number);
@@ -100,7 +109,11 @@ async function ttPreview() {
   // Borra las fotos anteriores: si la captura falla, nunca se muestra una imagen vieja como si fuera actual.
   for (const x of [f, c]) fs.rmSync(x, { force: true });
   await run("/usr/sbin/screencapture", ["-x", "-o", "-l", String(id), "-t", "jpg", f]);
-  if (!fs.existsSync(f)) { ttPrev = { t: 0, img: null }; return { img: null, error: "capture", node: process.execPath }; }
+  if (!fs.existsSync(f)) {
+    const aud = await ttAudienceFrame();
+    if (aud) return (ttPrev = { t: Date.now(), img: aud, src: "audience" });
+    ttPrev = { t: 0, img: null }; return { img: null, error: "capture", node: process.execPath };
+  }
   // la vista del teléfono está centrada (columna central de la ventana): ~294x638 pt, arriba en y≈129
   const sc = 2, pw = 294 * sc, ph = 638 * sc, px = Math.round((ww / 2) * sc - pw / 2), py = 129 * sc;
   await run("/usr/bin/sips", ["-c", String(ph), String(pw), "--cropOffset", String(py), String(px), f, "--out", c]);
