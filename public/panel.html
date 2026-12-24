@@ -315,6 +315,12 @@
     <div id="ttAudio" hidden></div>
     <div id="audioList"></div>
     <div class="tog" style="margin-top:12px"><div><div class="n">🎵 Música pedida por el chat</div><div class="s" id="muRes">Apagada: solo suena tu juego</div></div><button class="sw" id="muOn" aria-label="Música pedida por el chat"></button></div>
+    <div id="muCone" hidden style="padding:4px 0 10px">
+      <p class="help" style="margin:0 0 8px">Para buscar canciones, conecta Spotify: copia los dos datos de tu app en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:#c9dc8a">developer.spotify.com/dashboard</a>. Se guardan solo en esta Mac.</p>
+      <div class="fld"><label for="muId">Client ID</label><input type="text" id="muId" autocomplete="off"></div>
+      <div class="fld"><label for="muSec">Client Secret</label><input type="password" id="muSec" autocomplete="off"></div>
+      <button class="st" id="muCon">Conectar Spotify</button> <span class="help" id="muConRes"></span>
+    </div>
     <div id="muBox" hidden>
       <p class="help" style="margin:0 0 8px">Tu público escribe <b>!musica</b> y el nombre de la canción. Suena en Spotify, en esta Mac. TikTok puede silenciar o limitar tu LIVE por música con derechos de autor.</p>
       <div class="help" id="muAviso" style="color:#e0a24b" hidden></div>
@@ -388,11 +394,6 @@
   <h3 class="st">Audio</h3>
   <div class="fld"><label>Micrófono</label><select id="fMic"></select></div>
   <div class="fld"><label>Audio del juego</label><select id="fGA"></select></div>
-  <h3 class="st">Spotify<small style="display:block;color:var(--mute);font-size:11px;text-transform:none;letter-spacing:0">para buscar las canciones que pide el chat</small></h3>
-  <p class="help" style="margin:0 0 8px">En <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:#c9dc8a">developer.spotify.com/dashboard</a> crea una app y copia aquí sus dos datos. Se guardan solo en esta Mac.</p>
-  <div class="fld"><label>Client ID</label><input type="text" id="muId" autocomplete="off"></div>
-  <div class="fld"><label>Client Secret</label><input type="password" id="muSec" autocomplete="off"></div>
-  <button class="st" id="muCon">Conectar Spotify</button> <span class="help" id="muConRes"></span>
   <h3 class="st">Privacidad</h3>
   <div class="fld"><label>Escena de TikTok sin cámara<small>a la que cambia Privacidad en LIVE Studio</small></label><select id="fPrTT"></select></div>
   <div class="fld"><label>Escena de TikTok sin cámara (para CAM)<small>igual a tu escena normal pero sin la cámara</small></label><select id="fPrNoCam"></select></div>
@@ -1010,12 +1011,12 @@ function muPinta(m){
   $("#muOn").classList.toggle("on", m.on); $("#muBox").hidden = !m.on;
   $("#muRes").textContent = !m.on ? "Apagada: solo suena tu juego" : m.ahora ? "Sonando: " + m.ahora.name : "Encendida: esperando pedidos";
   if (document.activeElement !== $("#muVol")) { $("#muVol").value = m.vol; $("#muVolN").textContent = m.vol + "%"; }
-  const av = m.aviso || (m.clave ? "" : "Falta conectar Spotify en ⚙ Ajustes. Mientras tanto solo sirven los enlaces de Spotify.");
+  const av = m.aviso || (m.clave ? "" : "Falta conectar Spotify. Mientras tanto solo sirven los enlaces de Spotify.");
   $("#muAviso").textContent = av; $("#muAviso").hidden = !av;
   const fila = (c, btn) => `<div class="tog"><div style="min-width:0"><div class="n">${esc(c.name)}</div><div class="s">${c.artist ? esc(c.artist) + " · " : ""}la pidió ${esc(c.user)}</div></div>${btn}</div>`;
   const h = (m.ahora ? fila(m.ahora, '<button data-saltar="1">⏭ Saltar</button>') : "") + m.cola.map(c => fila(c, `<button data-quitar="${c.n}">Quitar</button>`)).join("");
   if ($("#muLista")._h !== h) { $("#muLista").innerHTML = h; $("#muLista")._h = h; }
-  $("#muConRes").textContent = m.clave ? "✓ Conectado" : "";
+  $("#muCone").hidden = m.clave;
 }
 const muApi = async b => { const m = await api("/api/musica", b); muPinta(m); return m; };
 $("#muOn").onclick = () => muApi({ on: !$("#muOn").classList.contains("on") });
@@ -1024,7 +1025,7 @@ $("#muVol").onchange = () => { const vol = +$("#muVol").value; $("#muVol").blur(
 $("#muLista").onclick = e => { const d = e.target.dataset; if (d.saltar) muApi({ saltar: true }); else if (d.quitar) muApi({ quitar: +d.quitar }); };
 $("#muAdd").onclick = async () => { const q = $("#muQ").value.trim(); if (!q) return; const m = await muApi({ pedir: q }); if (m && !m.aviso) $("#muQ").value = ""; };
 $("#muQ").onkeydown = e => { if (e.key === "Enter") $("#muAdd").click(); };
-$("#muCon").onclick = async () => { const m = await muApi({ id: $("#muId").value, secret: $("#muSec").value }); if (m && m.error) $("#muConRes").textContent = "❌ " + m.error; else if (m) { $("#muSec").value = ""; toast("Spotify conectado"); } };
+$("#muCon").onclick = async () => { const m = await muApi({ id: $("#muId").value, secret: $("#muSec").value }); if (m && m.error) $("#muConRes").textContent = "❌ " + m.error; else if (m) { $("#muSec").value = ""; $("#muConRes").textContent = ""; toast("Spotify conectado"); } };
 setInterval(() => { if (!document.hidden) muApi({}); }, 2000); muApi({});
 // espectadores
 async function viewersTick(){
