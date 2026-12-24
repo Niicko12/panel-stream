@@ -2,4 +2,6 @@ node_modules/
 bin/
 tmp/
 panel-config.json
+spotify.json
+musica.json
 .DS_Store

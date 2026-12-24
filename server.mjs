@@ -5,6 +5,7 @@ import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
+import { crearMusica } from "./musica.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -163,6 +164,7 @@ const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings",
 
 // ---------- Comentarios (TikTok + Twitch, solo lectura) ----------
 const chat = []; let chatId = 0;
+const musica = crearMusica(ROOT); setInterval(() => musica.paso().catch(() => {}), 1000);  // música pedida por el chat (apagada por defecto)
 function pushChat(src, user, text, av, kind) {
   text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!text) return;
   av = /^https:\/\/[a-z0-9.-]+\.(tiktokcdn(-[a-z]+)?\.com|ibyteimg\.com)\//i.test(av || "") ? av : "";
@@ -181,7 +183,7 @@ function twitchSync() {
   ws.onopen = () => { ws.send("CAP REQ :twitch.tv/tags"); ws.send("PASS SCHMOOPIIE"); ws.send("NICK justinfan" + Math.floor(Math.random() * 1e6)); ws.send("JOIN #" + want); };
   ws.onmessage = e => { for (const l of String(e.data).split("\r\n")) {
     if (l.startsWith("PING")) ws.send("PONG :tmi.twitch.tv");
-    const m = l.match(/display-name=([^;]*).* PRIVMSG #\S+ :(.*)$/); if (m) pushChat("twitch", m[1], m[2]);
+    const m = l.match(/display-name=([^;]*).* PRIVMSG #\S+ :(.*)$/); if (m) { pushChat("twitch", m[1], m[2]); musica.comentario(m[1], m[2]); }
   } };
   ws.onclose = () => { if (tw === ws) { tw = null; setTimeout(twitchSync, 5000); } };
   ws.onerror = () => {};
@@ -263,6 +265,7 @@ async function tiktokChatPoll() {
       if (old && chat.some(c => c.src === "tiktok" && c.user === usr && c.text === txt)) continue;  // ya estaba en la lista
       if (kind === "join" && chat.some(c => c.kind === "join" && c.user === usr && Date.now() - c.t < 30000)) continue;  // misma persona, repetida
       pushChat("tiktok", u, t, av, kind);
+      if (!old && !kind) musica.comentario(usr, txt);  // los comentarios viejos no vuelven a pedir
     }
   } catch { try { ttWs && ttWs.close(); } catch {} ttWs = null; }
 }
@@ -671,6 +674,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/tiktok/audio") return send(res, 200, { items: (await ttRunning()) ? ttAudio() : [] });
+  if (u.pathname === "/api/musica") return send(res, 200, await musica.api(b));
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
