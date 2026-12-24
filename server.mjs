@@ -164,7 +164,7 @@ const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings",
 
 // ---------- Comentarios (TikTok + Twitch, solo lectura) ----------
 const chat = []; let chatId = 0;
-const musica = crearMusica(ROOT); setInterval(() => musica.paso().catch(() => {}), 1000);  // música pedida por el chat (apagada por defecto)
+const musica = crearMusica(ROOT); setInterval(() => musica.paso().catch(() => {}), 1000);  // música del LIVE (la eliges tú en el panel)
 function pushChat(src, user, text, av, kind) {
   text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!text) return;
   av = /^https:\/\/[a-z0-9.-]+\.(tiktokcdn(-[a-z]+)?\.com|ibyteimg\.com)\//i.test(av || "") ? av : "";
@@ -678,7 +678,7 @@ http.createServer(async (req, res) => {
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
   if (u.pathname === "/api/tiktok/audio") return send(res, 200, { items: (await ttRunning()) ? ttAudio() : [] });
-  if (u.pathname === "/api/musica") return send(res, 200, await musica.api(b));
+  if (u.pathname === "/api/musica") return send(res, 200, { ...(await musica.api(b)), mac: ttAudio().find(a => a.kind === "output") || null });  // mac = cuánto sonido de la Mac capta tu LIVE
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
