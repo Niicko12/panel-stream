@@ -312,6 +312,7 @@
   <section id="aAudio">
     <h2 class="st">Audio</h2>
     
+    <div id="ttAudio" hidden></div>
     <div id="audioList"></div>
   </section>
   <section id="aChat">
@@ -982,6 +983,14 @@ setInterval(async () => {
   try { const m = await api("/api/meters"); const v = m && m[cfg.audio.mic] || 0; const db = v > 0 ? 20 * Math.log10(v) : -60; $("#mtr").style.width = (micMuted ? 0 : Math.max(0, Math.min(100, (db + 60) / 60 * 100))) + "%"; }
   finally { mBusy = false; }
 }, 120);
+// Volúmenes de TikTok LIVE Studio: los mismos que tiene su mezcladora (solo se ven; se cambian en LIVE Studio).
+async function ttAudioTick(){
+  if (document.hidden) return;
+  const r = await api("/api/tiktok/audio"), it = r && r.items || [], box = $("#ttAudio");
+  const lab = { mic: "Micrófono", source: "Juego / capturadora", output: "Sonido de la Mac" };
+  box.hidden = !it.length; $("#audioList").hidden = !!it.length && !obsUp;  // con OBS cerrado, sus controles no sirven
+  box.innerHTML = `<p class="help" style="margin:0 0 8px">Volumen actual en TikTok LIVE Studio. Para cambiarlo, hazlo ahí.</p>` + it.map(a => `<div class="tog" style="margin-bottom:8px"><div><div class="n">${lab[a.kind]}</div><div class="s">${esc(a.name)}</div></div><b style="font-size:20px;color:${a.mute ? "#e0594b" : "#c9dc8a"}">${a.mute ? "Silenciado" : a.vol + "%"}</b></div>`).join("") + (obsUp ? '<p class="help" style="margin:10px 0 8px">Volumen en OBS (Twitch / Kick)</p>' : "");
+}
 // espectadores
 async function viewersTick(){
   const v = await api("/api/viewers"); if (!v) return;
@@ -996,6 +1005,7 @@ async function viewersTick(){
   build(); await tick();
   if (!cfg.configured && obsUp) openCfg();
   chatFilter(); setInterval(chatPoll, 2000); chatPoll(); setInterval(viewersTick, 15000); viewersTick();
+  setInterval(ttAudioTick, 3000); ttAudioTick();
   setInterval(tick, 2000); setInterval(previews, 3000); prevOff(); previews();
 })();
 </script>

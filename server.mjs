@@ -618,6 +618,25 @@ async function privacy(on) {
   return out;
 }
 
+// ---------- Volúmenes de TikTok LIVE Studio (solo lectura) ----------
+// LIVE Studio guarda su mezcladora en services.json en cuanto la cambias. El panel solo la lee: escribir ahí con la app abierta la dañaría.
+const TT_STORE = `${HOME}/Library/Application Support/TikTok LIVE Studio/TTStore/services.json`;
+let ttAudioC = { m: 0, items: [] };
+function ttAudio() {
+  try {
+    const m = fs.statSync(TT_STORE).mtimeMs; if (m === ttAudioC.m) return ttAudioC.items;
+    const d = JSON.parse(fs.readFileSync(TT_STORE, "utf8")), st = d.StreamSetting?.state || {}, ss = d.SourceService?.state || {};
+    const it = (kind, name, a) => ({ kind, name: String(name || ""), vol: Math.round((Number(a.volume) || 0) * 100), mute: !!a.isMute });
+    const items = [
+      ...(st.audioInputs || []).filter(a => !a.disabled).map(a => it("mic", a.name, a)),
+      ...Object.values(ss.sceneSource?.[ss.currentScene]?.data || {}).filter(x => x.audio && x.visible !== false).map(x => it("source", x.name, x.audio)),
+      ...(st.audioOutputs || []).filter(a => !a.disabled).map(a => it("output", a.name, a))
+    ];
+    ttAudioC = { m, items };
+  } catch {}  // archivo a medio escribir: se queda la última lectura buena
+  return ttAudioC.items;
+}
+
 // ---------- HTTP ----------
 const body = req => new Promise(r => { let s = ""; req.on("data", c => s += c); req.on("end", () => { try { r(JSON.parse(s || "{}")); } catch { r({}); } }); });
 const send = (res, code, obj, type = "application/json") => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(type === "application/json" ? JSON.stringify(obj) : obj); };
@@ -651,6 +670,7 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname === "/api/tiktok/input") return send(res, 200, await ttInput(b));
   if (u.pathname === "/api/tiktok/scenes") return send(res, 200, (await ttRunning()) ? (await runJson("ttscene", ["list"])) || {} : {});
+  if (u.pathname === "/api/tiktok/audio") return send(res, 200, { items: (await ttRunning()) ? ttAudio() : [] });
   if (u.pathname === "/api/meters") return send(res, 200, Date.now() - metersAt < 1500 ? meters : {});
   if (u.pathname === "/api/viewers") return send(res, 200, await viewers());
   if (u.pathname === "/api/chat") { const since = Number(b.since) || 0; return send(res, 200, { last: chatId, items: chat.filter(c => c.id > since).slice(-80) }); }
