@@ -127,6 +127,7 @@
   .msg.tiktok .u{display:block;color:#a8a8a8;font-weight:600;font-size:13px;margin-bottom:1px}
   .msg.kick .u{color:#53fc18}
   .msg .src{margin-left:2px}
+  .msg.join{align-items:center;padding-top:3px;padding-bottom:3px;color:#9bb05a;font-size:13px}
   #chatBox:not(.f-all) .msg .src{display:none}
   #chatBox.f-tiktok{background:#121212;border-color:#2a2a2a}
   #chatBox.f-twitch{background:#18181b}
@@ -774,8 +775,9 @@ async function chatPoll(){
     d.className = "msg " + m.src;
     const tag = `<span class="src ${m.src}">${m.src === "tiktok" ? "TikTok" : m.src === "twitch" ? "Twitch" : "Kick"}</span>`;
     const ini = esc([...(m.user || "?").trim()][0] || "?");
+    if (m.kind === "join") d.classList.add("join");  // alguien entró al LIVE
     d.innerHTML = (m.av ? `<img class="av" src="${esc(m.av)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;av&quot; style=&quot;background:${userColor(m.user)}&quot;>${ini}</span>'">` : `<span class="av" style="background:${userColor(m.user)}">${ini}</span>`)
-      + `<div class="mb"><span class="u" style="${m.src === "twitch" ? "color:" + userColor(m.user, 70) : ""}">${esc(m.user)} ${tag}</span><span class="tx">${esc(m.text)}</span></div>`;
+      + (m.kind === "join" ? `<div class="mb">👋 <b>${esc(m.user)}</b> se unió</div>` : `<div class="mb"><span class="u" style="${m.src === "twitch" ? "color:" + userColor(m.user, 70) : ""}">${esc(m.user)} ${tag}</span><span class="tx">${esc(m.text)}</span></div>`);
     box.appendChild(d);
   }
   while (box.children.length > 150) box.firstChild.remove();

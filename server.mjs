@@ -163,11 +163,12 @@ const BLOCKED = new Set(["GetStreamServiceSettings", "SetStreamServiceSettings",
 
 // ---------- Comentarios (TikTok + Twitch, solo lectura) ----------
 const chat = []; let chatId = 0;
-function pushChat(src, user, text, av) {
+function pushChat(src, user, text, av, kind) {
   text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!text) return;
   av = /^https:\/\/[a-z0-9.-]+\.(tiktokcdn(-[a-z]+)?\.com|ibyteimg\.com)\//i.test(av || "") ? av : "";
-  chat.push({ id: ++chatId, src, user: String(user || "").slice(0, 40), text, av, t: Date.now() });
-  if (chat.length > 200) chat.splice(0, chat.length - 200);
+  chat.push({ id: ++chatId, src, user: String(user || "").slice(0, 40), text, av, kind: kind || "", t: Date.now() });
+  // Lista llena: primero salen las entradas ("se unió") más viejas, para no perder comentarios.
+  while (chat.length > 200) chat.splice(Math.max(0, chat.findIndex(c => c.kind === "join")), 1);
 }
 // Twitch: chat anónimo por IRC (no necesita cuenta)
 let tw = null, twChan = "";
@@ -195,7 +196,26 @@ const ttHook = user => `(()=>{
   if (window.__panelq3 && window.__panelBox3 === box) return "ok";
   if (window.__panelObs) window.__panelObs.disconnect();
   window.__panelq3 = window.__panelq3 || []; window.__panelBox3 = box;
+  // En "se unió" TikTok no pinta la foto, pero viene en los datos del mensaje (React). Si cambia, queda la inicial.
+  const foto = e => { try {
+    let f = e[Object.keys(e).find(k => k.startsWith("__reactFiber"))];
+    for (let i = 0; f && i < 8; i++, f = f.return) {
+      const us = f.memoizedProps?.message?.payload?.user;
+      if (us) return (us.avatar_thumb?.url_list || []).find(x => /^https:/.test(x)) || "";
+    }
+  } catch {} return ""; };
   const take = (n, old) => {
+    // Quien entra al LIVE: "Nombre se unió".
+    const en = !mine() ? null : n.matches && n.matches('[data-e2e="enter-message"]') ? n : n.querySelector && n.querySelector('[data-e2e="enter-message"]');
+    if (en) {
+      const o = en.querySelector('[data-e2e="message-owner-name"]'), nom = o ? (o.getAttribute("title") || o.innerText).trim() : "";
+      const pon = av => { if (nom && window.__panelq3.length < 100) window.__panelq3.push([nom, "se unió", av, !!old, "join"]); };
+      const av = foto(en);
+      // TikTok muestra primero una copia temporal sin foto: se espera un momento y se busca la fila real.
+      if (av) pon(av);
+      else setTimeout(() => pon([...box.querySelectorAll('[data-e2e="enter-message"]')].filter(e => (e.querySelector('[data-e2e="message-owner-name"]')?.getAttribute("title") || "").trim() === nom).map(foto).find(Boolean) || ""), 1500);
+      return;
+    }
     const m = n.matches && n.matches('[data-e2e="chat-message"]') ? n : n.querySelector && n.querySelector('[data-e2e="chat-message"]');
     if (!m || !mine()) return;
     const o = m.querySelector('[data-e2e="message-owner-name"]');
@@ -206,7 +226,7 @@ const ttHook = user => `(()=>{
     if (txt && window.__panelq3.length < 100) window.__panelq3.push([nom, txt, av, !!old]);
   };
   // Los comentarios que ya estaban en pantalla antes de engancharse también cuentan.
-  box.querySelectorAll('[data-e2e="chat-message"]').forEach(n => take(n, true));
+  box.querySelectorAll('[data-e2e="chat-message"],[data-e2e="enter-message"]').forEach(n => take(n, true));
   window.__panelObs = new MutationObserver(ms => { for (const x of ms) for (const n of x.addedNodes) if (n.nodeType === 1) take(n); });
   window.__panelObs.observe(box, { childList: true, subtree: true });
   return "hooked"; })()`;
@@ -238,10 +258,11 @@ async function tiktokChatPoll() {
       if (!ttAwaySince) ttAwaySince = Date.now();
       else if (Date.now() - ttAwaySince > 10000 && user) { ttAwaySince = 0; ttWs.send(JSON.stringify({ id: 1, method: "Page.navigate", params: { url: `https://www.tiktok.com/@${encodeURIComponent(user)}/live` } })); }
     } else ttAwaySince = 0;
-    for (const [u, t, av, old] of st.q || []) {
+    for (const [u, t, av, old, kind] of st.q || []) {
       const usr = String(u || "").slice(0, 40), txt = String(t || "").replace(/\s+/g, " ").trim().slice(0, 300);
       if (old && chat.some(c => c.src === "tiktok" && c.user === usr && c.text === txt)) continue;  // ya estaba en la lista
-      pushChat("tiktok", u, t, av);
+      if (kind === "join" && chat.some(c => c.kind === "join" && c.user === usr && Date.now() - c.t < 30000)) continue;  // misma persona, repetida
+      pushChat("tiktok", u, t, av, kind);
     }
   } catch { try { ttWs && ttWs.close(); } catch {} ttWs = null; }
 }
