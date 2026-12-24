@@ -1,8 +1,10 @@
 # Panel Stream
 
-Un centro de mando web para streamers en macOS. Desde una sola página controlas **OBS** (Twitch o Kick) y **TikTok LIVE Studio**, ves lo que ve tu público y revisas la salud de la transmisión.
+<img src="assets/icon-1024.png" width="120" alt="Ícono de Panel Stream">
 
-Todo corre en tu propia Mac (`127.0.0.1`). No hay servidores externos, cuentas ni claves que pegar en el panel.
+**Todo tu directo en una sola pantalla.** Panel Stream es un centro de mando para streamers en macOS: controla **TikTok LIVE Studio** y **OBS** (Twitch o Kick), lee los comentarios en voz alta, vigila la salud de la transmisión y protege tu privacidad con un toque.
+
+Corre en tu propia Mac (`127.0.0.1`), sin nube ni registro. Tu clave de transmisión nunca pasa por el panel. Solo la función opcional de música pide datos de Spotify, y se guardan en tu Mac.
 
 ## Qué hace
 
