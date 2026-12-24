@@ -647,6 +647,10 @@ http.createServer(async (req, res) => {
   if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || "")) return send(res, 403, { error: "solo local" });
   const u = new URL(req.url, "http://x");
   if (req.method === "GET" && (u.pathname === "/" || u.pathname === "/index.html")) return send(res, 200, fs.readFileSync(PANEL, "utf8"), "text/html; charset=utf-8");
+  // Conectar Spotify: ida a su página y regreso con el permiso.
+  if (req.method === "GET" && u.pathname === "/spotify") { const to = musica.entrar(`http://127.0.0.1:${PORT}/callback`); res.writeHead(302, { location: to || "/", "cache-control": "no-store" }); return res.end(); }
+  if (req.method === "GET" && u.pathname === "/callback") { const err = await musica.volver(u.searchParams);
+    return send(res, err ? 400 : 200, `<!doctype html><meta charset="utf-8"><title>Spotify</title><body style="background:#0b0e08;color:#e9eed9;font:20px system-ui;padding:60px;text-align:center"><p>${err || "✅ Spotify conectado. Ya puedes cerrar esta pestaña."}</p><a style="color:#c9dc8a" href="/">Ir al panel</a>`, "text/html; charset=utf-8"); }
   if (req.method !== "POST") return send(res, 404, {});
   if (req.headers["x-panel"] !== "1") return send(res, 403, {});
   const b = await body(req);

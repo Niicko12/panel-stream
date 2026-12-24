@@ -316,9 +316,8 @@
     <div id="audioList"></div>
     <div class="tog" style="margin-top:12px"><div><div class="n">🎵 Música pedida por el chat</div><div class="s" id="muRes">Apagada: solo suena tu juego</div></div><button class="sw" id="muOn" aria-label="Música pedida por el chat"></button></div>
     <div id="muCone" hidden style="padding:4px 0 10px">
-      <p class="help" style="margin:0 0 8px">Para buscar canciones, conecta Spotify: copia los dos datos de tu app en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:#c9dc8a">developer.spotify.com/dashboard</a>. Se guardan solo en esta Mac.</p>
-      <div class="fld"><label for="muId">Client ID</label><input type="text" id="muId" autocomplete="off"></div>
-      <div class="fld"><label for="muSec">Client Secret</label><input type="password" id="muSec" autocomplete="off"></div>
+      <div id="muIdBox"><p class="help" style="margin:0 0 8px">Crea una app en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:#c9dc8a">developer.spotify.com/dashboard</a> con el Redirect URI <b id="muRed"></b> y copia aquí su Client ID.</p>
+      <div class="fld"><label for="muId">Client ID</label><input type="text" id="muId" autocomplete="off"></div></div>
       <button class="st" id="muCon">Conectar Spotify</button> <span class="help" id="muConRes"></span>
     </div>
     <div id="muBox" hidden>
@@ -1017,6 +1016,7 @@ function muPinta(m){
   const h = (m.ahora ? fila(m.ahora, '<button data-saltar="1">⏭ Saltar</button>') : "") + m.cola.map(c => fila(c, `<button data-quitar="${c.n}">Quitar</button>`)).join("");
   if ($("#muLista")._h !== h) { $("#muLista").innerHTML = h; $("#muLista")._h = h; }
   $("#muCone").hidden = m.clave;
+  $("#muIdBox").hidden = m.tieneId;
 }
 const muApi = async b => { const m = await api("/api/musica", b); muPinta(m); return m; };
 $("#muOn").onclick = () => muApi({ on: !$("#muOn").classList.contains("on") });
@@ -1025,7 +1025,8 @@ $("#muVol").onchange = () => { const vol = +$("#muVol").value; $("#muVol").blur(
 $("#muLista").onclick = e => { const d = e.target.dataset; if (d.saltar) muApi({ saltar: true }); else if (d.quitar) muApi({ quitar: +d.quitar }); };
 $("#muAdd").onclick = async () => { const q = $("#muQ").value.trim(); if (!q) return; const m = await muApi({ pedir: q }); if (m && !m.aviso) $("#muQ").value = ""; };
 $("#muQ").onkeydown = e => { if (e.key === "Enter") $("#muAdd").click(); };
-$("#muCon").onclick = async () => { const m = await muApi({ id: $("#muId").value, secret: $("#muSec").value }); if (m && m.error) $("#muConRes").textContent = "❌ " + m.error; else if (m) { $("#muSec").value = ""; $("#muConRes").textContent = ""; toast("Spotify conectado"); } };
+$("#muRed").textContent = `http://127.0.0.1:${location.port}/callback`;
+$("#muCon").onclick = async () => { const w = window.open("about:blank", "_blank"), id = $("#muId").value.trim(); const m = await muApi(id ? { id } : {}); if (m && m.tieneId && !m.error) { $("#muConRes").textContent = "Acepta en la página de Spotify"; if (w) w.location = "/spotify"; else location.href = "/spotify"; } else { if (w) w.close(); $("#muConRes").textContent = "❌ " + ((m && m.error) || "Escribe el Client ID"); } };
 setInterval(() => { if (!document.hidden) muApi({}); }, 2000); muApi({});
 // espectadores
 async function viewersTick(){

@@ -1,6 +1,7 @@
 // Música pedida por el chat: "!musica nombre de la canción" -> se busca en Spotify y suena en la app de Spotify de esta Mac.
 // Apagado por defecto. Con el interruptor apagado no se busca, no se abre ni se toca Spotify.
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 
 const CMD = /^!\s*(?:m[uú]sica|canci[oó]n|pon|sr)(?:\s+(.*))?$/iu;
@@ -27,20 +28,45 @@ export const spotifyMac = {
 };
 
 export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
-  const F = `${dir}/musica.json`, FK = `${dir}/spotify.json`;  // spotify.json guarda la clave: nunca se manda al navegador
+  const F = `${dir}/musica.json`, FK = `${dir}/spotify.json`;  // spotify.json guarda el permiso de Spotify: nunca se manda al navegador
   const leer = (f, d) => { try { return { ...d, ...JSON.parse(fs.readFileSync(f, "utf8")) }; } catch { return { ...d }; } };
   const cfg = leer(F, { on: false, vol: 35 });
-  let clave = leer(FK, { id: "", secret: "" });
+  let clave = leer(FK, { id: "", refresh: "" });
   const cola = []; let ahora = null, n = 0, aviso = "", ocupado = false, token = null, ultimo = {}, sonabaAntes = false, pendientes = 0;
   const guardar = () => fs.writeFileSync(F, JSON.stringify(cfg));
 
+  // Entrada con PKCE: no hay clave secreta. Tú aceptas en la página de Spotify y aquí solo queda el permiso para buscar.
+  const guardarClave = () => fs.writeFileSync(FK, JSON.stringify(clave), { mode: 0o600 });
+  let entrada = null, renovando = null;
+  async function canje(datos) {
+    const r = await pedir("https://accounts.spotify.com/api/token", { method: "POST", signal: AbortSignal.timeout(8000),
+      headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clave.id, ...datos }).toString() });
+    if (!r.ok) {
+      if (r.status === 400 && datos.refresh_token) { clave.refresh = ""; guardarClave(); throw new Error("El permiso de Spotify venció: vuelve a conectarlo"); }
+      throw new Error(`Spotify respondió ${r.status}`);
+    }
+    const j = await r.json(); token = { v: j.access_token, hasta: Date.now() + (j.expires_in - 60) * 1000 };
+    if (j.refresh_token) { clave.refresh = j.refresh_token; guardarClave(); }
+    return token.v;
+  }
   async function getToken() {
     if (token && Date.now() < token.hasta) return token.v;
-    if (!clave.id || !clave.secret) throw new Error("Falta conectar Spotify");
-    const r = await pedir("https://accounts.spotify.com/api/token", { method: "POST", signal: AbortSignal.timeout(8000),
-      headers: { "content-type": "application/x-www-form-urlencoded", authorization: "Basic " + Buffer.from(`${clave.id}:${clave.secret}`).toString("base64") }, body: "grant_type=client_credentials" });
-    if (!r.ok) throw new Error(r.status === 400 || r.status === 401 ? "Spotify rechazó el Client ID o el Client Secret" : `Spotify respondió ${r.status}`);
-    const j = await r.json(); token = { v: j.access_token, hasta: Date.now() + (j.expires_in - 60) * 1000 }; return token.v;
+    if (!clave.id || !clave.refresh) throw new Error("Falta conectar Spotify");
+    return renovando ||= canje({ grant_type: "refresh_token", refresh_token: clave.refresh }).finally(() => { renovando = null; });
+  }
+  function entrar(redirect) {
+    if (!clave.id) return "";
+    const verifier = crypto.randomBytes(48).toString("base64url"), state = crypto.randomBytes(16).toString("hex");
+    entrada = { verifier, state, redirect, t: Date.now() };
+    return "https://accounts.spotify.com/authorize?" + new URLSearchParams({ client_id: clave.id, response_type: "code", redirect_uri: redirect, state,
+      code_challenge_method: "S256", code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url") });
+  }
+  async function volver(q) {
+    const e = entrada; entrada = null;
+    if (!e || q.get("state") !== e.state || Date.now() - e.t > 600000) return "La entrada venció. Vuelve al panel y toca Conectar Spotify.";
+    if (!q.get("code")) return "Spotify no dio permiso. Vuelve al panel e intenta otra vez.";
+    try { await canje({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: e.redirect, code_verifier: e.verifier }); aviso = ""; return ""; }
+    catch (x) { return "No se pudo conectar: " + x.message; }
   }
   async function buscar(q) {
     const id = idDeEnlace(q);
@@ -96,14 +122,13 @@ export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
       if (acabo) await siguiente(st);
     } finally { ocupado = false; }
   }
-  const ver = () => ({ on: cfg.on, vol: cfg.vol, clave: !!(clave.id && clave.secret), aviso, ahora: ahora && { name: ahora.name, artist: ahora.artist || (ahora.id && ultimo.artist) || "", user: ahora.user },
+  const ver = () => ({ on: cfg.on, vol: cfg.vol, clave: !!(clave.id && clave.refresh), tieneId: !!clave.id, aviso, ahora: ahora && { name: ahora.name, artist: ahora.artist || (ahora.id && ultimo.artist) || "", user: ahora.user },
     cola: cola.map(c => ({ n: c.n, name: c.name, artist: c.artist, user: c.user })) });
 
   async function api(b) {
-    if (typeof b.id === "string" && typeof b.secret === "string") {
-      const antes = clave; clave = { id: b.id.trim(), secret: b.secret.trim() }; token = null;
-      try { await getToken(); fs.writeFileSync(FK, JSON.stringify(clave), { mode: 0o600 }); aviso = ""; }
-      catch (e) { clave = antes; token = null; return { ...ver(), error: e.message }; }
+    if (typeof b.id === "string") {
+      const id = b.id.trim(); if (!/^[a-z0-9]{32}$/i.test(id)) return { ...ver(), error: "Ese Client ID no es válido (son 32 letras y números)" };
+      if (id !== clave.id) { clave = { id, refresh: "" }; token = null; guardarClave(); }
     }
     if (Number.isFinite(b.vol)) { cfg.vol = Math.min(100, Math.max(0, Math.round(b.vol))); guardar(); if (ahora) await player.volumen(cfg.vol); }
     if (typeof b.on === "boolean" && b.on !== cfg.on) {
@@ -115,5 +140,5 @@ export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
     if (typeof b.pedir === "string" && cfg.on) await agregar("Tú", idDeEnlace(b.pedir) ? b.pedir : b.pedir.trim().slice(0, 120));
     return ver();
   }
-  return { comentario, paso, api, ver };
+  return { comentario, paso, api, ver, entrar, volver };
 }
