@@ -192,9 +192,10 @@ const ttHook = user => `(()=>{
   const mine = () => location.pathname.toLowerCase().startsWith("/@" + ${JSON.stringify(String(user || "").toLowerCase())} + "/live");
   const box = document.querySelector('[data-e2e="live-chat-container"]');
   if (!box) return "nobox";
-  if (window.__panelq2 && window.__panelBox === box) return "ok";
-  window.__panelq2 = []; window.__panelBox = box;
-  const take = n => {
+  if (window.__panelq3 && window.__panelBox3 === box) return "ok";
+  if (window.__panelObs) window.__panelObs.disconnect();
+  window.__panelq3 = window.__panelq3 || []; window.__panelBox3 = box;
+  const take = (n, old) => {
     const m = n.matches && n.matches('[data-e2e="chat-message"]') ? n : n.querySelector && n.querySelector('[data-e2e="chat-message"]');
     if (!m || !mine()) return;
     const o = m.querySelector('[data-e2e="message-owner-name"]');
@@ -202,12 +203,16 @@ const ttHook = user => `(()=>{
     const tx = [...m.querySelectorAll("div")].filter(d => !d.closest('[data-e2e="message-owner-name"]') && !d.querySelector('[data-e2e="message-owner-name"]') && !d.closest('[data-e2e="more-action-button"]') && d.innerText.trim()).pop();
     const txt = tx ? tx.innerText.trim() : "";
     const img = m.querySelector("img"); const av = img && /^https:/.test(img.src) ? img.src : "";
-    if (txt && window.__panelq2.length < 100) window.__panelq2.push([nom, txt, av]);
+    if (txt && window.__panelq3.length < 100) window.__panelq3.push([nom, txt, av, !!old]);
   };
-  new MutationObserver(ms => { for (const x of ms) for (const n of x.addedNodes) if (n.nodeType === 1) take(n); }).observe(box, { childList: true, subtree: true });
+  // Los comentarios que ya estaban en pantalla antes de engancharse también cuentan.
+  box.querySelectorAll('[data-e2e="chat-message"]').forEach(n => take(n, true));
+  window.__panelObs = new MutationObserver(ms => { for (const x of ms) for (const n of x.addedNodes) if (n.nodeType === 1) take(n); });
+  window.__panelObs.observe(box, { childList: true, subtree: true });
   return "hooked"; })()`;
 let ttWs = null, ttAwaySince = 0;
 async function tiktokChatPoll() {
+  let nuevo = false;
   const port = readCfg().tiktokCdpPort || 9333;
   try {
     if (!ttWs || ttWs.readyState !== 1) {
@@ -217,17 +222,27 @@ async function tiktokChatPoll() {
       if (!pg) return;
       ttWs = new WebSocket(pg.webSocketDebuggerUrl);
       await new Promise((r, j) => { ttWs.onopen = r; ttWs.onerror = j; });
+      nuevo = true;
     }
     const ev = expr => new Promise(res => { const id = Math.floor(Math.random() * 1e9); const h = e => { const m = JSON.parse(e.data); if (m.id === id) { ttWs.removeEventListener("message", h); res(m.result?.result?.value); } }; ttWs.addEventListener("message", h); ttWs.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: expr, returnByValue: true } })); setTimeout(() => res(null), 3000); });
     const user = readCfg().channels?.tiktok;
+    if (nuevo) {
+      // Con la ventana tapada o minimizada, TikTok se pausa y no pinta comentarios nuevos: se le hace creer que está al frente.
+      await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await ev("window.__panelBox3 = null");  // panel recién iniciado: vuelve a leer lo que ya está en pantalla
+    }
     await ev(ttHook(user));
-    const st = JSON.parse(await ev("(()=>{const q=window.__panelq2||[];window.__panelq2=[];return JSON.stringify({q,url:location.href})})()") || "{}");
+    const st = JSON.parse(await ev("(()=>{const q=window.__panelq3||[];window.__panelq3=[];return JSON.stringify({q,url:location.href})})()") || "{}");
     // Si un clic llevó la ventana a otro directo, se regresa sola a tu LIVE a los 10 s.
     if (st.url && awayFromLive(st.url)) {
       if (!ttAwaySince) ttAwaySince = Date.now();
       else if (Date.now() - ttAwaySince > 10000 && user) { ttAwaySince = 0; ttWs.send(JSON.stringify({ id: 1, method: "Page.navigate", params: { url: `https://www.tiktok.com/@${encodeURIComponent(user)}/live` } })); }
     } else ttAwaySince = 0;
-    for (const [u, t, av] of st.q || []) pushChat("tiktok", u, t, av);
+    for (const [u, t, av, old] of st.q || []) {
+      const usr = String(u || "").slice(0, 40), txt = String(t || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (old && chat.some(c => c.src === "tiktok" && c.user === usr && c.text === txt)) continue;  // ya estaba en la lista
+      pushChat("tiktok", u, t, av);
+    }
   } catch { try { ttWs && ttWs.close(); } catch {} ttWs = null; }
 }
 setInterval(() => { twitchSync(); tiktokChatPoll(); }, 2000);
