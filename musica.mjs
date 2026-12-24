@@ -11,13 +11,15 @@ const MAX_COLA = 20, MAX_MS = 8 * 60000;
 export const leerPedido = t => { const m = String(t || "").trim().match(CMD); return m ? (m[1] || "").trim().slice(0, 120) : null; };
 // Enlace de canción, playlist o álbum -> spotify:tipo:id
 export const uriDeEnlace = t => { const m = String(t).match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?|spotify:)(track|playlist|album)[/:]([A-Za-z0-9]{22})/); return m ? `spotify:${m[1]}:${m[2]}` : ""; };
+// Portadas: solo imágenes de los servidores de Spotify.
+const portada = u => /^https:\/\/[a-z0-9.-]+\.(scdn\.co|spotifycdn\.com)\//i.test(u || "") ? String(u) : "";
 const URI = /^spotify:(track|playlist|album):[A-Za-z0-9]{22}$/;
 
 const jxa = (code, ...args) => new Promise(r => execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", code, ...args], { timeout: 8000 },
   (e, so, se) => { if (e) return r({ error: /-1743|not authori[sz]ed|no autoriz/i.test(String(se)) ? "permiso" : "spotify" }); try { r(JSON.parse(so)); } catch { r({ error: "spotify" }); } }));
 const ESTADO = `function run(){const s=Application("Spotify");if(!s.running())return JSON.stringify({open:false});
   const o={open:true,state:s.playerState(),vol:s.soundVolume()};
-  try{const t=s.currentTrack;o.id=t.id();o.name=t.name();o.artist=t.artist();o.dur=t.duration();o.pos=s.playerPosition()*1000;}catch(e){}
+  try{const t=s.currentTrack;o.id=t.id();o.name=t.name();o.artist=t.artist();o.dur=t.duration();o.pos=s.playerPosition()*1000;o.img=t.artworkUrl();}catch(e){}
   return JSON.stringify(o);}`;
 const PONER = `function run(a){Application("Spotify").playTrack(a[0]);return "{}";}`;
 const PAUSA = `function run(){const s=Application("Spotify");if(s.running())s.pause();return "{}";}`;
@@ -79,14 +81,15 @@ export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
     if (uri) {
       const [, tipo, id] = uri.split(":"); if (soloCanciones && tipo !== "track") return [];
       const r = await pedir("https://open.spotify.com/oembed?url=" + encodeURIComponent(`https://open.spotify.com/${tipo}/${id}`), { signal: AbortSignal.timeout(8000) });
-      return r.ok ? [{ uri, tipo, name: String((await r.json()).title || "Spotify"), artist: "" }] : [];
+      if (!r.ok) return [];
+      const j = await r.json(); return [{ uri, tipo, name: String(j.title || "Spotify"), artist: "", img: portada(j.thumbnail_url) }];
     }
     const r = await pedir(`https://api.spotify.com/v1/search?type=${soloCanciones ? "track" : "track,playlist"}&limit=5&q=` + encodeURIComponent(q), { headers: { authorization: "Bearer " + await getToken() }, signal: AbortSignal.timeout(8000) });
     if (r.status === 401) token = null;
     if (!r.ok) throw new Error(r.status === 429 ? "Spotify pide esperar un momento" : `Spotify respondió ${r.status}`);
     const j = await r.json();
-    return [...(j.tracks?.items || []).filter(x => x?.uri && (!soloCanciones || x.duration_ms <= MAX_MS)).map(t => ({ uri: t.uri, tipo: "track", name: t.name, artist: (t.artists || []).map(a => a.name).join(", ") })),
-      ...(j.playlists?.items || []).filter(x => x?.uri).slice(0, 3).map(p => ({ uri: p.uri, tipo: "playlist", name: p.name, artist: p.owner?.display_name || "" }))];
+    return [...(j.tracks?.items || []).filter(x => x?.uri && (!soloCanciones || x.duration_ms <= MAX_MS)).map(t => ({ uri: t.uri, tipo: "track", name: t.name, artist: (t.artists || []).map(a => a.name).join(", "), img: portada(t.album?.images?.at(-1)?.url) })),
+      ...(j.playlists?.items || []).filter(x => x?.uri).slice(0, 3).map(p => ({ uri: p.uri, tipo: "playlist", name: p.name, artist: p.owner?.display_name || "", img: portada(p.images?.at(-1)?.url) }))];
   }
   const error = e => e.name === "TimeoutError" || e.message === "fetch failed" ? "Sin conexión con Spotify" : e.message;
   // Pedido del público (solo si tú lo permites): una canción en espera por persona.
@@ -134,8 +137,8 @@ export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
     } finally { ocupado = false; }
   }
   const ver = () => ({ vol: cfg.vol, publico: cfg.publico, clave: !!(clave.id && clave.refresh), tieneId: !!clave.id, aviso,
-    suena: ultimo.open && ultimo.name ? { name: ultimo.name, artist: ultimo.artist || "", play: ultimo.state === "playing", user: ahora?.user || "" } : null,
-    cola: cola.map(c => ({ n: c.n, name: c.name, artist: c.artist, user: c.user || "" })) });
+    suena: ultimo.open && ultimo.name ? { name: ultimo.name, artist: ultimo.artist || "", play: ultimo.state === "playing", img: portada(ultimo.img), user: ahora?.user || "" } : null,
+    cola: cola.map(c => ({ n: c.n, name: c.name, artist: c.artist, img: c.img || "", user: c.user || "" })) });
 
   async function api(b) {
     if (typeof b.id === "string") {
@@ -153,7 +156,7 @@ export function crearMusica(dir, player = spotifyMac, pedir = fetch) {
     if (b.quitar) { const i = cola.findIndex(c => c.n === b.quitar); if (i >= 0) cola.splice(i, 1); }
     const p = b.tocar || b.encolar;
     if (p && URI.test(p.uri || "")) {
-      const c = { n: ++n, user: "", uri: p.uri, tipo: p.uri.split(":")[1], name: String(p.name || "").slice(0, 200), artist: String(p.artist || "").slice(0, 200) };
+      const c = { n: ++n, user: "", uri: p.uri, tipo: p.uri.split(":")[1], name: String(p.name || "").slice(0, 200), artist: String(p.artist || "").slice(0, 200), img: portada(p.img) };
       if (b.encolar) { if (c.tipo === "track" && cola.length < MAX_COLA) cola.push(c); }
       else await turno(async () => poner(c, await player.estado()));
     }

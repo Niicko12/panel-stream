@@ -137,6 +137,10 @@
   .chathead{display:flex;align-items:center;justify-content:space-between;gap:6px 8px;flex-wrap:wrap}
   .oir{background:#0b0d08;border:1px solid var(--olive-d);border-radius:8px;padding:10px 12px;margin:6px 0 8px}
   .oir[hidden]{display:none}
+  .muimg{flex:none;width:44px;height:44px;border-radius:6px;background:#0b0e08 center/cover no-repeat;display:grid;place-items:center;font-size:20px}.muimg.g{width:72px;height:72px;font-size:32px}
+  #muBox .tog .n,#muBox .tog .s{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}#muBox .tog .s{-webkit-line-clamp:1}
+  #muBox .tog button{padding:0;min-width:40px;height:40px;font-size:16px}#muBox .tog button[data-quitar]{padding:0 10px;font-size:13px}
+  .munow{flex-wrap:wrap}.munow .muctl{flex:1 0 100%;display:flex;gap:6px}.munow .muctl button{flex:1}
   .oirrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #222a19;cursor:pointer}
   .oirrow input{width:22px;height:22px;flex:none;accent-color:var(--olive)}
   .oirrow b{display:block;font-size:14px}.oirrow small{display:block;color:var(--mute);font-size:12px}
@@ -322,8 +326,8 @@
     </div>
     <div id="muBox" hidden>
       <div class="help" id="muAviso" style="color:#e0a24b" hidden></div>
-      <div class="tog"><div style="min-width:0"><div class="n" id="muNom">Nada sonando</div><div class="s" id="muArt">Busca una canción o playlist abajo</div></div>
-        <div style="display:flex;gap:6px;flex:none"><button data-c="prev" class="muc" aria-label="Anterior">⏮</button><button data-c="play" class="muc" id="muPlay" aria-label="Reproducir o pausar">▶</button><button data-c="next" class="muc" aria-label="Siguiente">⏭</button></div></div>
+      <div class="tog munow"><div class="muimg g" id="muImg">🎵</div><div style="min-width:0;flex:1"><div class="n" id="muNom">Nada sonando</div><div class="s" id="muArt">Busca una canción o playlist abajo</div></div>
+        <div class="muctl"><button data-c="prev" class="muc" aria-label="Anterior">⏮</button><button data-c="play" class="muc" id="muPlay" aria-label="Reproducir o pausar">▶</button><button data-c="next" class="muc" aria-label="Siguiente">⏭</button></div></div>
       <div class="oirrow dev"><span><b>Volumen</b></span><input type="range" id="muVol" min="0" max="100" aria-label="Volumen de la música" style="flex:1;width:auto;height:auto"><b id="muVolN"></b></div>
       <div style="display:flex;gap:8px;margin:8px 0"><input type="text" id="muQ" placeholder="Canción, artista, playlist o enlace" style="flex:1;min-width:0"><button class="st" id="muBus">Buscar</button></div>
       <div id="muRes"></div>
@@ -1011,12 +1015,14 @@ async function ttAudioTick(){
 }
 // 🎵 Música para tu LIVE: la eliges tú; suena en Spotify.
 let muR = [];
-const muFila = (c, btn) => `<div class="tog"><div style="min-width:0"><div class="n">${esc(c.name)}</div><div class="s">${c.tipo === "playlist" ? "Playlist · " : c.tipo === "album" ? "Álbum · " : ""}${esc(c.artist || "")}${c.user ? " · la pidió " + esc(c.user) : ""}</div></div><div style="display:flex;gap:6px;flex:none">${btn}</div></div>`;
+const muImg = u => u ? `<div class="muimg" style="background-image:url('${esc(u).replace(/['()\\]/g, "")}')"></div>` : '<div class="muimg">🎵</div>';
+const muFila = (c, btn) => `<div class="tog">${muImg(c.img)}<div style="min-width:0;flex:1"><div class="n">${esc(c.name)}</div><div class="s">${c.tipo === "playlist" ? "Playlist · " : c.tipo === "album" ? "Álbum · " : ""}${esc(c.artist || "")}${c.user ? " · la pidió " + esc(c.user) : ""}</div></div><div style="display:flex;gap:6px;flex:none">${btn}</div></div>`;
 function muPinta(m){
   if (!m || !m.cola) return;
   $("#muCone").hidden = m.clave; $("#muIdBox").hidden = m.tieneId; $("#muBox").hidden = !m.clave;
   const s = m.suena;
   $("#muNom").textContent = s ? s.name : "Nada sonando"; $("#muArt").textContent = s ? s.artist + (s.user ? " · la pidió " + s.user : "") + (s.play ? "" : " · en pausa") : "Busca una canción o playlist abajo";
+  const im = (s && s.img) || ""; if ($("#muImg")._u !== im) { $("#muImg")._u = im; $("#muImg").style.backgroundImage = im ? `url("${im.replace(/["\\]/g, "")}")` : ""; $("#muImg").textContent = im ? "" : "🎵"; }
   $("#muPlay").textContent = s && s.play ? "⏸" : "▶";
   if (document.activeElement !== $("#muVol")) { $("#muVol").value = m.vol; $("#muVolN").textContent = m.vol + "%"; }
   $("#muPub").checked = m.publico;
@@ -1034,7 +1040,7 @@ $("#muLista").onclick = e => { if (e.target.dataset.quitar) muApi({ quitar: +e.t
 $("#muBus").onclick = async () => {
   const q = $("#muQ").value.trim(); if (!q) { muR = []; $("#muRes").innerHTML = ""; return; }
   $("#muRes").innerHTML = '<p class="help">Buscando…</p>'; const m = await muApi({ buscar: q }); muR = (m && m.resultados) || [];
-  $("#muRes").innerHTML = muR.length ? muR.map((c, i) => muFila(c, `<button data-t="${i}">▶ Poner</button>` + (c.tipo === "track" ? `<button data-e="${i}" title="Suena después de la actual">+ Lista</button>` : ""))).join("") + '<button id="muX">Cerrar resultados</button>' : m && m.error ? "" : '<p class="help">No encontré nada.</p>';
+  $("#muRes").innerHTML = muR.length ? muR.map((c, i) => muFila(c, `<button data-t="${i}" title="Poner ahora" aria-label="Poner ahora">▶</button>` + (c.tipo === "track" ? `<button data-e="${i}" title="Agregar a la lista: suena después" aria-label="Agregar a la lista">＋</button>` : ""))).join("") + '<button id="muX">Cerrar resultados</button>' : m && m.error ? "" : '<p class="help">No encontré nada.</p>';
 };
 $("#muQ").onkeydown = e => { if (e.key === "Enter") $("#muBus").click(); };
 $("#muRes").onclick = async e => {
